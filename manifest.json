@@ -6,6 +6,15 @@
     "description": "Search for a movie or show inside Jellyfin, see its artwork, details and cast, pick a release found by Jackett and send it to qBittorrent. Finished downloads are linked into your library.",
     "owner": "Tanish0907",
     "category": "General",
-    "versions": []
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "Install from Jellyfin's plugin catalog",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Tanish0907/jellyfin-plugin-discover/releases/download/v1.0.0/discover_1.0.0.zip",
+        "checksum": "073e6f282639852eea862a118e287055",
+        "timestamp": "2026-12-27T17:33:18Z"
+      }
+    ]
   }
 ]
