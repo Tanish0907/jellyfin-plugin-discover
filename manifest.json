@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.1.0.0",
+        "changelog": "Stream torrents while they download",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Tanish0907/jellyfin-plugin-discover/releases/download/v1.1.0/discover_1.1.0.zip",
+        "checksum": "ce662edda0b87ef936a6f24fc6fe553d",
+        "timestamp": "2026-12-27T19:44:04Z"
+      },
+      {
         "version": "1.0.0.0",
         "changelog": "Install from Jellyfin's plugin catalog",
         "targetAbi": "12.4.0.0",
