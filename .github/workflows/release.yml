@@ -1,0 +1,38 @@
+# Push a tag such as v1.0.1 to build the plugin, publish it and add it to the Jellyfin catalog file.
+name: Release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet build -c Release -o dist --nologo "-p:Version=${TAG#v}.0"
+      - name: Package
+        run: |
+          git fetch origin main
+          git show origin/main:manifest.json > manifest.json
+          python3 package.py "${TAG#v}" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG" "$(git log -1 --format=%s)"
+      - name: Publish
+        run: gh release create "$TAG" "dist/discover_${TAG#v}.zip" --title "Discover ${TAG#v}" --generate-notes
+      - name: Update catalog
+        run: |
+          cp manifest.json "$RUNNER_TEMP/manifest.json"
+          git checkout -f -B main origin/main
+          cp "$RUNNER_TEMP/manifest.json" manifest.json
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add manifest.json
+          git commit -m "List Discover ${TAG#v} in the catalog"
+          git push origin main

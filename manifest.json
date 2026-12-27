@@ -1,0 +1,11 @@
+[
+  {
+    "guid": "5b0c7d0e-7a43-4f0c-9a52-3f6f0d1c8e27",
+    "name": "Discover",
+    "overview": "Search Jackett and send downloads to qBittorrent",
+    "description": "Search for a movie or show inside Jellyfin, see its artwork, details and cast, pick a release found by Jackett and send it to qBittorrent. Finished downloads are linked into your library.",
+    "owner": "Tanish0907",
+    "category": "General",
+    "versions": []
+  }
+]

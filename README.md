@@ -1,12 +1,47 @@
 # Discover for Jellyfin
 
 Search for a movie or show inside Jellyfin, see its artwork, details and cast, pick a release found by Jackett,
-and send it to qBittorrent. Finished downloads are linked into the Movies or Shows library under a name that
+and send it to qBittorrent. Finished downloads are linked into your Movies or Shows folder under a name that
 Jellyfin identifies exactly, e.g. `Coco (2017) [tmdbid-354912]`, so artwork and metadata come out right.
 
-- Built for Jellyfin 12.4 (.NET 10). Administrators only.
-- Build: `./build.sh` (uses Docker). Result: `dist/Jellyfin.Plugin.Discover.dll`.
-- Install: put the DLL in `<jellyfin data>/plugins/Discover_1.0.0.0/` and restart Jellyfin.
-- Set up: Dashboard > Discover > gear icon. Needs the Jackett API key and the qBittorrent sign-in, stored as plain text.
-- Linking needs downloads and libraries on the same drive. Nothing is copied, moved or deleted.
-- Left in Downloads and marked for attention: packs with several films, and episodes whose numbers can't be read.
+You need Jellyfin 12.4, [Jackett](https://github.com/Jackett/Jackett) and qBittorrent. Only Jellyfin administrators can use Discover.
+
+## Install
+
+1. In Jellyfin, open **Dashboard > Plugins**, go to the plugin repositories and add this address:
+
+   ```
+   https://raw.githubusercontent.com/Tanish0907/jellyfin-plugin-discover/main/manifest.json
+   ```
+2. Find **Discover** in the plugin catalog and click **Install**.
+3. Restart Jellyfin.
+
+New versions then show up in Jellyfin like any other plugin update.
+
+**By hand instead:** download the zip from [Releases](https://github.com/Tanish0907/jellyfin-plugin-discover/releases),
+unpack it into `<jellyfin data>/plugins/Discover/` and restart Jellyfin.
+
+## Set up
+
+Open **Dashboard > Discover** and click the gear icon.
+
+| Setting | What to enter |
+| --- | --- |
+| Jackett address and API key | The key is at the top right of Jackett's page |
+| qBittorrent address and sign-in | Your Web UI username and password |
+| Folders | Where downloads, movies and shows are, as Jellyfin sees them |
+
+Click **Save and test**. Each line should get a green tick.
+
+The default addresses, `http://jackett:9117` and `http://qbittorrent:8080`, work when all three run in the same
+Docker network. The API key and password are stored as plain text in the plugin's settings file.
+
+## Good to know
+
+- Linking needs downloads and libraries on the same drive. Files are not copied, moved or deleted.
+- Packs with several films, and episodes whose numbers can't be read, stay in Downloads and are marked for attention.
+
+## Build and release
+
+- `./build.sh` builds `dist/Jellyfin.Plugin.Discover.dll` using Docker.
+- Pushing a tag such as `v1.0.1` builds that version, publishes it and adds it to the catalog.
