@@ -26,6 +26,11 @@ public class Tracked
     public string Status { get; set; } = "downloading";
     public string? Message { get; set; }
     public string? LibraryPath { get; set; }
+
+    /// <summary>The file chosen for streaming, and the files on hold until it is complete.</summary>
+    public int? StreamFile { get; set; }
+    public int? Episode { get; set; }
+    public List<int>? HeldFiles { get; set; }
 }
 
 public class DownloadStore
@@ -66,9 +71,21 @@ public partial class Importer(QbitClient qbit, DownloadStore store, ILibraryMana
         IncludeItemTypes = [kind == "series" ? BaseItemKind.Series : BaseItemKind.Movie], Recursive = true, IsVirtualItem = false
     }).FirstOrDefault(i => i.GetProviderId(MetadataProvider.Tmdb) == tmdbId);
 
+    public static bool IsVideo(string name) => Video.Contains(Path.GetExtension(name)) && !SampleName().IsMatch(name);
+
+    /// <summary>Turns a path from qBittorrent into the same file as Jellyfin sees it. Refuses anything outside the download folder.</summary>
+    public static string Local(string folder, string name)
+    {
+        var c = Plugin.Instance!.Configuration;
+        var remote = Path.GetFullPath(Path.Combine(folder, name));
+        var remoteRoot = Path.GetFullPath(c.QbitDownloadPath).TrimEnd('/') + "/";
+        if (!remote.StartsWith(remoteRoot, StringComparison.Ordinal)) throw new DiscoverException("The download is outside the folder set in Discover settings.");
+        return Path.GetFullPath(c.LocalDownloadPath).TrimEnd('/') + "/" + remote[remoteRoot.Length..];
+    }
+
     public async Task Run(CancellationToken ct)
     {
-        var waiting = store.All().Where(t => t.Status == "downloading").ToList();
+        var waiting = store.All().Where(t => t.Status == "downloading" && t.HeldFiles is not { Count: > 0 }).ToList();
         if (waiting.Count == 0 || !Plugin.Instance!.Configuration.AutoImport) return;
         var torrents = await qbit.List(ct).ConfigureAwait(false);
         foreach (var t in waiting)
@@ -100,17 +117,10 @@ public partial class Importer(QbitClient qbit, DownloadStore store, ILibraryMana
     private string Import(Tracked t, Torrent tor, List<TorrentFile> files)
     {
         var c = Plugin.Instance!.Configuration;
-        var localRoot = Path.GetFullPath(c.LocalDownloadPath).TrimEnd('/') + "/";
-        string Local(string name)
-        {
-            var remote = Path.GetFullPath(Path.Combine(tor.SavePath, name));
-            var remoteRoot = Path.GetFullPath(c.QbitDownloadPath).TrimEnd('/') + "/";
-            if (!remote.StartsWith(remoteRoot, StringComparison.Ordinal)) throw new DiscoverException("The download is outside the folder set in Discover settings.");
-            return localRoot + remote[remoteRoot.Length..];
-        }
+        string Local(string name) => Importer.Local(tor.SavePath, name);
 
         var wanted = files.Where(f => f.Wanted).ToList();
-        var videos = wanted.Where(f => Video.Contains(Path.GetExtension(f.Name)) && !SampleName().IsMatch(f.Name)).OrderByDescending(f => f.Size).ToList();
+        var videos = wanted.Where(f => IsVideo(f.Name)).OrderByDescending(f => f.Size).ToList();
         if (videos.Count == 0) throw new DiscoverException("No video file was found in this download.");
         var name = Clean($"{t.Title}{(t.Year is null ? string.Empty : $" ({t.Year})")} [tmdbid-{t.TmdbId}]");
 
@@ -164,14 +174,14 @@ public partial class Importer(QbitClient qbit, DownloadStore store, ILibraryMana
     [GeneratedRegex(@"(^|[^a-z])(sample|trailer|featurette)s?([^a-z]|$)", RegexOptions.IgnoreCase)] private static partial Regex SampleName();
 }
 
-public class ImportWorker(Importer importer, ILogger<ImportWorker> log) : BackgroundService
+public class ImportWorker(Importer importer, Streamer streamer, ILogger<ImportWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
             await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken).ConfigureAwait(false);
-            try { await importer.Run(stoppingToken).ConfigureAwait(false); }
+            try { await streamer.Release(stoppingToken).ConfigureAwait(false); await importer.Run(stoppingToken).ConfigureAwait(false); }
             catch (DiscoverException) { }
             catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested) { log.LogWarning(e, "Discover import check failed"); }
         }

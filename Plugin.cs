@@ -63,6 +63,8 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         services.AddSingleton<SearchJobs>();
         services.AddSingleton<DownloadStore>();
         services.AddSingleton<Importer>();
+        services.AddSingleton<Streamer>();
+        services.AddSingleton<MediaBrowser.Controller.Channels.IChannel, StreamChannel>();
         services.AddHostedService<ImportWorker>();
     }
 }

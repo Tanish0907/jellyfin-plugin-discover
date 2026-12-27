@@ -23,6 +23,10 @@ public class AddRequest
     [Required, RegularExpression(@"^\d{1,10}$")] public string TmdbId { get; set; } = string.Empty;
     public int? Year { get; set; }
     public int? Season { get; set; }
+    public int? Episode { get; set; }
+
+    /// <summary>True to watch it now rather than just download it.</summary>
+    public bool Stream { get; set; }
     public string? Poster { get; set; }
 }
 
@@ -30,7 +34,7 @@ public class AddRequest
 [ApiController]
 [Authorize(Policy = "RequiresElevation")]
 [Route("DiscoverPlugin")]
-public class DiscoverController(IProviderManager providers, SearchJobs jobs, JackettClient jackett, QbitClient qbit, DownloadStore store, Importer importer, ILogger<DiscoverController> log) : ControllerBase
+public class DiscoverController(IProviderManager providers, SearchJobs jobs, JackettClient jackett, QbitClient qbit, DownloadStore store, Importer importer, Streamer streamer, ILogger<DiscoverController> log) : ControllerBase
 {
     private const string Tmdb = "TheMovieDb";
     private const string TmdbKey = "Tmdb";
@@ -121,10 +125,10 @@ public class DiscoverController(IProviderManager providers, SearchJobs jobs, Jac
             var release = jobs.Get(a.JobId)?.Find(a.ReleaseId) ?? throw new DiscoverException("This search has expired. Search again.");
             var tag = "jf-" + Guid.NewGuid().ToString("N")[..12];
             var (magnet, file) = await jackett.Resolve(release, ct).ConfigureAwait(false);
-            await qbit.Add(magnet, file, tag, ct).ConfigureAwait(false);
+            await qbit.Add(magnet, file, tag, a.Stream, ct).ConfigureAwait(false);
             store.Change(l => l.Add(new Tracked
             {
-                Tag = tag, Kind = a.Kind == "series" ? "series" : "movie", Title = a.Title, Year = a.Year, TmdbId = a.TmdbId, Season = a.Season, Poster = Image(a.Poster, "w342"), Release = release.Title
+                Tag = tag, Kind = a.Kind == "series" ? "series" : "movie", Title = a.Title, Year = a.Year, TmdbId = a.TmdbId, Season = a.Season, Episode = a.Episode, Poster = Image(a.Poster, "w342"), Release = release.Title
             }));
             return Ok(new { Tag = tag });
         }
@@ -160,6 +164,7 @@ public class DiscoverController(IProviderManager providers, SearchJobs jobs, Jac
 
             var q = (await qbit.List(ct).ConfigureAwait(false)).FirstOrDefault(x => x.Tags.Contains(tag));
             if (q is not null) await qbit.Act(q.Hash, what, ct).ConfigureAwait(false);
+            if (what == "remove") streamer.Forget(tag);
             if (what == "remove") store.Change(l => l.RemoveAll(x => x.Tag == tag));
             return NoContent();
         }

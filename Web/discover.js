@@ -16,7 +16,7 @@ const eta = s => s >= 8640000 || s < 0 ? null : s < 90 ? 'under 2 min left' : s 
 const url = (p, q) => ApiClient.getUrl('DiscoverPlugin/' + p, q);
 const call = async (type, path, body, query) => {
     try {
-        return await ApiClient.ajax({ type, url: url(path, query), data: body ? JSON.stringify(body) : undefined, contentType: 'application/json', dataType: type === 'GET' || path === 'Search' || path === 'Add' ? 'json' : undefined });
+        return await ApiClient.ajax({ type, url: url(path, query), data: body ? JSON.stringify(body) : undefined, contentType: 'application/json', dataType: type === 'GET' || path === 'Search' || path === 'Add' || path.startsWith('Watch/') ? 'json' : undefined });
     } catch (e) {
         let m = 'Something went wrong. Try again.';
         try { const j = await e.json(); m = j.Message || m; } catch (_) { /* no details sent */ }
@@ -40,7 +40,7 @@ export default function (page) {
     // The start screen borrows artwork from the person's own library.
     async function home() {
         stop(); backdrop(null); const t = turn, shelf = h('div', { class: 'dsc-shelf' });
-        show(h('div', { class: 'dsc-home' }, h('h1', null, 'Find something to watch'), h('p', null, 'Search for a title, pick a release, and it lands in your library with its artwork.')), shelf);
+        show(h('div', { class: 'dsc-home' }, h('h1', null, 'Find something to watch'), h('p', null, 'Search for a title and pick a release. Stream it straight away, or download it to your library.')), shelf);
         try {
             const r = await ApiClient.getItems(ApiClient.getCurrentUserId(), { Recursive: true, IncludeItemTypes: 'Movie,Series', ImageTypes: 'Backdrop', SortBy: 'Random', Limit: 1, EnableTotalRecordCount: false });
             const i = r.Items[0];
@@ -133,24 +133,85 @@ export default function (page) {
             list.replaceChildren(...hit.slice(0, 120).map(r => row(r, r === top)));
         }
         function row(r, best) {
-            const b = h('button', { type: 'button', class: 'dsc-btn' + (best ? ' go' : ''), disabled: !!added[r.Id] }, icon(added[r.Id] ? 'check' : 'download'), added[r.Id] || 'Download');
+            const b = h('button', { type: 'button', class: 'dsc-btn', disabled: !!added[r.Id] }, icon(added[r.Id] ? 'check' : 'download'), h('span', null, added[r.Id] || 'Download'));
+            const s = h('button', { type: 'button', class: 'dsc-btn' + (best ? ' go' : ''), disabled: !!added[r.Id] || !r.Seeders, title: r.Seeders ? 'Watch while it downloads' : 'Nobody is sharing this release right now', 'aria-label': 'Stream: ' + r.Title }, icon('play_arrow'), h('span', null, 'Stream'));
             b.setAttribute('aria-label', (added[r.Id] || 'Download') + ': ' + r.Title);
             const err = h('div', { class: 'cam', role: 'alert', hidden: true });
-            b.addEventListener('click', async () => {
-                added[r.Id] = 'Adding…'; b.disabled = true; b.lastChild.textContent = 'Adding…';
+            const add = async stream => {
+                added[r.Id] = 'Adding…'; b.disabled = s.disabled = true; b.lastChild.textContent = 'Adding…'; err.hidden = true;
                 try {
-                    await call('POST', 'Add', { JobId: job, ReleaseId: r.Id, Kind: x.Kind, Title: x.Name, TmdbId: x.TmdbId, Year: x.Year, Season: f.season, Poster: x.Poster });
+                    const a = await call('POST', 'Add', { JobId: job, ReleaseId: r.Id, Kind: x.Kind, Title: x.Name, TmdbId: x.TmdbId, Year: x.Year, Season: f.season, Episode: f.episode, Stream: stream, Poster: x.Poster });
                     added[r.Id] = 'Added'; badge();
-                } catch (e) { delete added[r.Id]; b.disabled = false; err.textContent = e.message; err.hidden = false; }
-                b.replaceChildren(icon(added[r.Id] ? 'check' : 'download'), added[r.Id] || 'Download');
-            });
+                    if (stream && t === turn) return watch({ Tag: a.Tag, Title: x.Name, Year: x.Year, Poster: x.Poster, Kind: x.Kind }, () => detail(x));
+                } catch (e) { delete added[r.Id]; b.disabled = false; s.disabled = !r.Seeders; err.textContent = e.message; err.hidden = false; }
+                b.replaceChildren(icon(added[r.Id] ? 'check' : 'download'), h('span', null, added[r.Id] || 'Download'));
+            };
+            b.addEventListener('click', () => add(false));
+            s.addEventListener('click', () => add(true));
             return h('div', { class: 'dsc-row' + (best ? ' best' : '') },
                 h('div', { class: 'res' }, r.Resolution === '2160p' ? '4K' : r.Resolution || '–'),
                 h('div', { class: 't' }, best && h('span', { class: 'dsc-best' }, 'Best pick'), r.Title, h('div', { class: 'dsc-sub' }, r.IsCam && h('span', { class: 'cam' }, 'Cinema recording · '), [r.Tags.join(' · '), r.Trackers.slice(0, 3).join(', ') + (r.Trackers.length > 3 ? ` +${r.Trackers.length - 3}` : ''), age(r.Published)].filter(Boolean).join(' · ')), err),
                 h('div', { class: 'num s' }, size(r.Size)),
-                h('div', { class: 'num p' + (r.Seeders < 5 ? ' lo' : ''), title: 'Seeders' }, r.Seeders + (r.Seeders === 1 ? ' seeder' : ' seeders')), b);
+                h('div', { class: 'num p' + (r.Seeders < 5 ? ' lo' : ''), title: 'Seeders' }, r.Seeders + (r.Seeders === 1 ? ' seeder' : ' seeders')), h('div', { class: 'acts' }, s, b));
         }
         start();
+    }
+
+    // Waits until enough has arrived, then hands over to Jellyfin's own player.
+    function watch(d, goBack) {
+        stop(); const t = turn; window.scrollTo(0, 0);
+        let file = null, begun = false, tries = 0;
+        const bar = h('i'), text = h('p', { class: 'dsc-over', role: 'status' }, 'Adding to qBittorrent…'), sub = h('p', { class: 'dsc-sub' }), note = h('div'), pick = h('div', { class: 'dsc-bar' }), act = h('div', { class: 'dsc-bar' });
+        const info = h('div', { class: 'dsc-watch' }, h('h1', null, d.Title), text, pick, h('div', { class: 'dsc-prog' }, bar), sub, note, act);
+        show(h('button', { class: 'dsc-btn bare', type: 'button', onclick: goBack }, icon('arrow_back'), 'Back'), h('div', { class: 'dsc-hero' }, poster(d.Poster, d.Title), info),
+            h('p', { class: 'dsc-sub' }, 'You can leave this page. The download carries on, and is added to your library when it finishes.'));
+        const choose = s => {
+            if (s.Files.length < 2) return pick.replaceChildren();
+            if (pick.firstChild) { if (document.activeElement !== pick.firstChild) pick.firstChild.value = s.File; return; }
+            const sel = h('select', { 'aria-label': 'What to watch', onchange: e => { file = +e.target.value; begun = false; clearTimeout(timer); act.replaceChildren(); note.replaceChildren(); text.textContent = 'Switching…'; bar.style.width = '0'; poll(); } }, s.Files.map(f => h('option', { value: f.Index }, f.Name)));
+            sel.value = s.File; pick.append(sel);
+        };
+        async function poll() {
+            if (t !== turn) return;
+            const asked = file;
+            try {
+                const s = await call('POST', 'Watch/' + d.Tag, { File: file });
+                if (t !== turn || asked !== file) return;
+                tries = 0; if (s.State !== 'choose') choose(s);
+                if (s.State === 'choose') {
+                    text.textContent = 'What would you like to watch?'; sub.textContent = '';
+                    pick.replaceChildren(...s.Files.map(f => h('button', { type: 'button', class: 'dsc-chip', onclick: () => { file = f.Index; pick.replaceChildren(); text.textContent = 'Starting…'; poll(); } }, f.Name)));
+                    return pick.firstChild.focus();
+                }
+                bar.style.width = 100 * s.Percent + '%';
+                sub.textContent = [s.Speed ? size(s.Speed) + '/s' : s.State === 'ready' ? null : 'Waiting for seeders', s.Seeds ? s.Seeds + (s.Seeds === 1 ? ' seeder' : ' seeders') : null].filter(Boolean).join(' · ');
+                text.textContent = { details: 'Getting the file list…', buffering: `Loading the start of the video… ${Math.floor(100 * s.Percent)}%`, checking: 'Almost ready…', ready: 'Ready to play.' }[s.State];
+                if (s.State === 'ready') {
+                    act.replaceChildren(h('button', { type: 'button', class: 'dsc-btn go', onclick: () => play(s.ItemId) }, icon('play_arrow'), 'Play'));
+                    if (s.Slow) note.replaceChildren(h('div', { class: 'dsc-note' }, 'This is downloading slower than it plays, so it may pause to catch up. Waiting a few minutes helps.'));
+                    else if (!begun) play(s.ItemId);
+                    begun = true; return;
+                }
+            } catch (e) {
+                if (t !== turn || asked !== file) return;
+                if (++tries > 2) { text.textContent = 'This can\'t be streamed right now.'; act.replaceChildren(h('button', { type: 'button', class: 'dsc-btn', onclick: () => { tries = 0; act.replaceChildren(); note.replaceChildren(); poll(); } }, icon('refresh'), 'Try again')); return note.replaceChildren(bad(e.message)); }
+            }
+            timer = setTimeout(poll, 2000);
+        }
+        poll();
+    }
+
+    // Asks Jellyfin to play in this browser. That goes over its live connection, which isn't always up, so check that it worked.
+    async function play(id) {
+        const t = turn, wait = ms => new Promise(r => setTimeout(r, ms));
+        const until = async (ok, ms) => { for (const end = Date.now() + ms; Date.now() < end; await wait(200)) if (ok()) return true; return ok(); };
+        const gone = () => t !== turn || !!document.querySelector('video');
+        try {
+            const mine = (await ApiClient.getSessions({ deviceId: ApiClient.deviceId() })).find(s => s.UserId === ApiClient.getCurrentUserId());
+            await ApiClient.sendPlayCommand(mine.Id, { ItemIds: id, PlayCommand: 'PlayNow' });
+            if (await until(gone, 5000)) return;
+        } catch (_) { /* use the video's own page instead */ }
+        if (!gone()) window.location.hash = '#/details?id=' + id;
     }
 
     const label = d => {
@@ -178,7 +239,7 @@ export default function (page) {
                     const [c, text] = label(d), paused = /^(paused|stopped)/.test(d.State || ''), going = d.Status === 'downloading' && d.State && d.Progress < 1;
                     const p = h('i'); p.style.width = 100 * (d.Progress || 0) + '%';
                     return h('div', { class: 'dsc-dl' }, poster(d.Poster, ''), h('div', null, h('strong', null, d.Title + (d.Year ? ` (${d.Year})` : '') + (d.Season ? ` · Season ${d.Season}` : '')), h('div', { class: 'dsc-sub', style: 'overflow-wrap:anywhere' }, d.Release), going && h('div', { class: 'dsc-prog' }, p), h('div', { class: c }, text, d.Size ? h('span', { class: 'dsc-sub' }, ' · ' + size(d.Size)) : null)),
-                        h('div', { class: 'acts' }, d.Status === 'attention' && button(d, 'retry', 'refresh', 'Try adding to library again'), going && button(d, paused ? 'resume' : 'pause', paused ? 'play_arrow' : 'pause', paused ? 'Resume' : 'Pause'), button(d, 'remove', 'close', 'Remove')));
+                        h('div', { class: 'acts' }, d.State && h('button', { type: 'button', class: 'dsc-btn', 'aria-label': 'Watch: ' + d.Title, 'data-k': d.Tag + 'watch', onclick: () => watch(d, downloads) }, icon('play_arrow'), h('span', null, 'Watch')), d.Status === 'attention' && button(d, 'retry', 'refresh', 'Try adding to library again'), going && button(d, paused ? 'resume' : 'pause', paused ? 'play_arrow' : 'pause', paused ? 'Resume' : 'Pause'), button(d, 'remove', 'close', 'Remove')));
                 }) : [empty('download', 'Nothing here yet.', h('br'), 'Downloads you start from Discover show up here.')]));
                 if (focus) { const n = box.querySelector(`[data-k="${focus}"]`); if (n) n.focus(); }
                 count(l);

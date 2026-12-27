@@ -15,16 +15,22 @@ public class Torrent
     public long Eta { get; set; }
     public int Seeds { get; set; }
     public string SavePath { get; set; } = string.Empty;
+
+    /// <summary>Where unfinished files are kept, when qBittorrent uses a separate folder for them.</summary>
+    public string DownloadPath { get; set; } = string.Empty;
+    public bool Sequential { get; set; }
+    public bool EndsFirst { get; set; }
     public List<string> Tags { get; set; } = [];
 }
 
-public record TorrentFile(string Name, long Size, bool Wanted);
+public record TorrentFile(int Index, string Name, long Size, bool Wanted, double Progress, long FirstPiece);
 
 public sealed class QbitClient : IDisposable
 {
     private readonly SemaphoreSlim _login = new(1, 1);
     private HttpClient? _http;
     private string _signedInAs = string.Empty;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> _ordered = new();
 
     private static PluginConfiguration Config => Plugin.Instance!.Configuration;
 
@@ -73,7 +79,7 @@ public sealed class QbitClient : IDisposable
 
     public async Task<string> Version(CancellationToken ct) => (await Send(() => new(HttpMethod.Get, "api/v2/app/version"), ct).ConfigureAwait(false)).Text;
 
-    public async Task Add(string? magnet, byte[]? file, string tag, CancellationToken ct)
+    public async Task Add(string? magnet, byte[]? file, string tag, bool hold, CancellationToken ct)
     {
         var (code, text) = await Send(() =>
         {
@@ -90,6 +96,8 @@ public sealed class QbitClient : IDisposable
             form.Add(new StringContent(tag), "tags");
             form.Add(new StringContent(Config.QbitDownloadPath), "savepath");
             form.Add(new StringContent("false"), "autoTMM");
+            // Streams wait once their file list is known: qBittorrent only downloads in order if that is set up before any data arrives.
+            if (hold) form.Add(new StringContent("MetadataReceived"), "stopCondition");
             return new HttpRequestMessage(HttpMethod.Post, "api/v2/torrents/add") { Content = form };
         }, ct).ConfigureAwait(false);
         if ((int)code >= 400 || text.StartsWith("Fails", StringComparison.Ordinal)) throw new DiscoverException("qBittorrent didn't accept this torrent. It may already be in your list.");
@@ -105,6 +113,7 @@ public sealed class QbitClient : IDisposable
             Hash = x.GetProperty("hash").GetString()!, Name = x.GetProperty("name").GetString()!, State = x.GetProperty("state").GetString()!,
             Progress = x.GetProperty("progress").GetDouble(), Size = x.GetProperty("size").GetInt64(), Speed = x.GetProperty("dlspeed").GetInt64(), Eta = x.GetProperty("eta").GetInt64(),
             Seeds = x.GetProperty("num_seeds").GetInt32(), SavePath = x.GetProperty("save_path").GetString()!,
+            DownloadPath = x.TryGetProperty("download_path", out var d) ? d.GetString() ?? string.Empty : string.Empty, Sequential = x.GetProperty("seq_dl").GetBoolean(), EndsFirst = x.GetProperty("f_l_piece_prio").GetBoolean(),
             Tags = x.GetProperty("tags").GetString()!.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList()
         }).ToList();
     }
@@ -113,7 +122,54 @@ public sealed class QbitClient : IDisposable
     {
         var (_, text) = await Send(() => new(HttpMethod.Get, "api/v2/torrents/files?hash=" + Uri.EscapeDataString(hash)), ct).ConfigureAwait(false);
         using var doc = JsonDocument.Parse(text);
-        return doc.RootElement.EnumerateArray().Select(x => new TorrentFile(x.GetProperty("name").GetString()!, x.GetProperty("size").GetInt64(), x.GetProperty("priority").GetInt32() != 0)).ToList();
+        return doc.RootElement.EnumerateArray().Select((x, i) => new TorrentFile(x.TryGetProperty("index", out var n) ? n.GetInt32() : i, x.GetProperty("name").GetString()!, x.GetProperty("size").GetInt64(),
+            x.GetProperty("priority").GetInt32() != 0, x.GetProperty("progress").GetDouble(), x.TryGetProperty("piece_range", out var r) ? r[0].GetInt64() : 0)).ToList();
+    }
+
+    public async Task<long> PieceSize(string hash, CancellationToken ct)
+    {
+        var (_, text) = await Send(() => new(HttpMethod.Get, "api/v2/torrents/properties?hash=" + Uri.EscapeDataString(hash)), ct).ConfigureAwait(false);
+        using var doc = JsonDocument.Parse(text);
+        var size = doc.RootElement.GetProperty("piece_size").GetInt64();
+        return size > 0 ? size : throw new DiscoverException("qBittorrent is still getting this download's details.");
+    }
+
+    /// <summary>One number per piece: 0 missing, 1 downloading, 2 downloaded.</summary>
+    public async Task<byte[]> PieceStates(string hash, CancellationToken ct)
+    {
+        var (code, text) = await Send(() => new(HttpMethod.Get, "api/v2/torrents/pieceStates?hash=" + Uri.EscapeDataString(hash)), ct).ConfigureAwait(false);
+        if (code != HttpStatusCode.OK) throw new DiscoverException("This download is no longer in qBittorrent.");
+        using var doc = JsonDocument.Parse(text);
+        return doc.RootElement.EnumerateArray().Select(x => x.GetByte()).ToArray();
+    }
+
+    private Task Post(string path, Dictionary<string, string> form, CancellationToken ct) =>
+        Send(() => new(HttpMethod.Post, "api/v2/torrents/" + path) { Content = new FormUrlEncodedContent(form) }, ct);
+
+    /// <summary>Downloads from start to end, with both ends of each file first because players need them to open it.</summary>
+    public async Task InOrder(Torrent t, CancellationToken ct)
+    {
+        if (t is { Sequential: true, EndsFirst: true } && t.State != "queuedDL") return;
+        // These are on/off switches and qBittorrent reports them late, so asking twice in a row would undo them.
+        var now = DateTime.UtcNow;
+        if (_ordered.AddOrUpdate(t.Hash, now, (_, last) => now - last > TimeSpan.FromSeconds(15) ? now : last) != now) return;
+        var form = new Dictionary<string, string> { ["hashes"] = t.Hash };
+        if (!t.Sequential) await Post("toggleSequentialDownload", form, ct).ConfigureAwait(false);
+        if (!t.EndsFirst) await Post("toggleFirstLastPiecePrio", form, ct).ConfigureAwait(false);
+        if (t.State == "queuedDL") await Post("topPrio", form, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Must be off while files are chosen, or qBittorrent downloads the chosen file in a random order. <see cref="InOrder"/> turns it back on.</summary>
+    public async Task EndsOff(Torrent t, CancellationToken ct)
+    {
+        if (t.EndsFirst) await Post("toggleFirstLastPiecePrio", new() { ["hashes"] = t.Hash }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>0 skips a file, 1 downloads it.</summary>
+    public Task Priority(string hash, IEnumerable<int> files, int priority, CancellationToken ct)
+    {
+        _ordered.TryRemove(hash, out _);
+        return Post("filePrio", new() { ["hash"] = hash, ["id"] = string.Join('|', files), ["priority"] = priority.ToString(System.Globalization.CultureInfo.InvariantCulture) }, ct);
     }
 
     /// <summary>pause, resume or remove. Removing never deletes the downloaded files.</summary>
