@@ -1,0 +1,199 @@
+const h = (tag, props, ...kids) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+        if (v === undefined || v === null || v === false) continue;
+        if (k === 'class') el.className = v;
+        else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+        else el.setAttribute(k, v === true ? '' : v);
+    }
+    el.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false));
+    return el;
+};
+const icon = n => h('span', { class: 'material-icons ' + n, 'aria-hidden': 'true' });
+const size = b => !b ? '–' : b >= 1e12 ? (b / 1e12).toFixed(2) + ' TB' : b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB';
+const age = d => { if (!d) return null; const n = Math.max(0, Math.floor((Date.now() - new Date(d)) / 864e5)); return n < 1 ? 'today' : n < 60 ? n + (n === 1 ? ' day' : ' days') : n < 730 ? Math.round(n / 30) + ' months' : Math.round(n / 365) + ' years'; };
+const eta = s => s >= 8640000 || s < 0 ? null : s < 90 ? 'under 2 min left' : s < 5400 ? Math.round(s / 60) + ' min left' : Math.round(s / 3600) + ' h left';
+const url = (p, q) => ApiClient.getUrl('DiscoverPlugin/' + p, q);
+const call = async (type, path, body, query) => {
+    try {
+        return await ApiClient.ajax({ type, url: url(path, query), data: body ? JSON.stringify(body) : undefined, contentType: 'application/json', dataType: type === 'GET' || path === 'Search' || path === 'Add' ? 'json' : undefined });
+    } catch (e) {
+        let m = 'Something went wrong. Try again.';
+        try { const j = await e.json(); m = j.Message || m; } catch (_) { /* no details sent */ }
+        throw new Error(m);
+    }
+};
+
+export default function (page) {
+    const $ = id => page.querySelector('#' + id);
+    const view = $('dscView'), back = $('dscBack');
+    let kind = 'movie', turn = 0, timer = null, lastTitles = null, dlTimer = null;
+    const stop = () => { turn++; clearTimeout(timer); };
+    const show = (...n) => view.replaceChildren(...n);
+    const backdrop = u => { back.classList.remove('on'); if (!u) return; const i = new Image(); const t = turn; i.onload = () => { if (t !== turn) return; back.style.backgroundImage = `url("${u}")`; back.classList.add('on'); }; i.src = u; };
+    const poster = (u, name) => h('span', { class: 'dsc-art' }, u ? h('img', { src: u, alt: '', loading: 'lazy', onerror: e => e.target.replaceWith(h('span', { class: 'none' }, name)) }) : h('span', { class: 'none' }, name));
+    const empty = (ic, ...t) => h('div', { class: 'dsc-empty' }, icon(ic), ...t);
+    const bad = m => h('div', { class: 'dsc-note bad', role: 'alert' }, m, /settings/i.test(m) && [' ', h('a', { href: '#/configurationpage?name=DiscoverSettings', style: 'color:inherit' }, 'Open settings')]);
+
+    function setKind(k) { kind = k; page.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === k))); }
+
+    // The start screen borrows artwork from the person's own library.
+    async function home() {
+        stop(); backdrop(null); const t = turn, shelf = h('div', { class: 'dsc-shelf' });
+        show(h('div', { class: 'dsc-home' }, h('h1', null, 'Find something to watch'), h('p', null, 'Search for a title, pick a release, and it lands in your library with its artwork.')), shelf);
+        try {
+            const r = await ApiClient.getItems(ApiClient.getCurrentUserId(), { Recursive: true, IncludeItemTypes: 'Movie,Series', ImageTypes: 'Backdrop', SortBy: 'Random', Limit: 1, EnableTotalRecordCount: false });
+            const i = r.Items[0];
+            if (t === turn && i) backdrop(ApiClient.getScaledImageUrl(i.Id, { type: 'Backdrop', tag: i.BackdropImageTags[0], maxWidth: 1600, quality: 85 }));
+        } catch (_) { /* decoration only */ }
+        try {
+            const l = (await call('GET', 'Downloads')).filter(d => d.Poster).slice(0, 8);
+            if (t === turn && l.length) shelf.replaceChildren(h('div', { class: 'dsc-bar' }, h('h2', null, 'Recent downloads')), h('div', { class: 'dsc-grid' }, l.map(d => h('button', { class: 'dsc-card', type: 'button', onclick: downloads }, poster(d.Poster, d.Title), h('span', { class: 'dsc-name' }, d.Title), h('span', { class: 'dsc-sub' }, label(d)[1])))));
+        } catch (_) { /* setup problems show when searching */ }
+    }
+
+    async function search() {
+        const q = $('dscQuery').value.trim();
+        if (!q) return home();
+        stop(); backdrop(null); const t = turn;
+        show(h('div', { class: 'dsc-empty' }, 'Searching…'));
+        try {
+            const list = await call('GET', 'Titles', null, { query: q, kind });
+            if (t === turn) { lastTitles = list; grid(); }
+        } catch (e) { if (t === turn) show(bad(e.message)); }
+    }
+
+    function grid() {
+        stop(); backdrop(null);
+        if (!lastTitles || !lastTitles.length) return show(empty('search_off', `No ${kind === 'series' ? 'shows' : 'movies'} found.`, h('br'), 'Check the spelling, or switch between Movies and Shows.'));
+        show(h('div', { class: 'dsc-grid' }, lastTitles.map(x => {
+            const art = poster(x.Poster, x.Name);
+            if (x.LibraryId) art.append(h('span', { class: 'dsc-have' }, icon('check'), 'In library'));
+            return h('button', { class: 'dsc-card', type: 'button', onclick: () => detail(x) }, art, h('span', { class: 'dsc-name' }, x.Name), h('span', { class: 'dsc-sub' }, x.Year || 'Year unknown'));
+        })));
+    }
+
+    async function detail(x) {
+        stop(); const t = turn; window.scrollTo(0, 0);
+        const info = h('div'), cast = h('div'), rel = h('section', { 'aria-label': 'Releases' });
+        const fill = d => {
+            const facts = [x.Year, d.Certificate, d.Minutes && (d.Minutes >= 60 ? Math.floor(d.Minutes / 60) + ' h ' + d.Minutes % 60 + ' min' : d.Minutes + ' min'), d.Rating && '★ ' + d.Rating.toFixed(1), (d.Genres || []).join(', ')].filter(Boolean);
+            info.replaceChildren(...[
+                d.Logo ? h('h1', { style: 'margin:0' }, h('img', { class: 'dsc-logo', src: d.Logo, alt: x.Name })) : h('h1', null, x.Name),
+                h('div', { class: 'dsc-facts' }, facts.map(f => h('span', null, String(f)))),
+                d.Tagline && h('p', { class: 'dsc-tag' }, d.Tagline),
+                h('p', { class: 'dsc-over' }, d.Overview || x.Overview || 'No description yet.'),
+                x.LibraryId && h('a', { class: 'dsc-btn', href: '#/details?id=' + x.LibraryId }, icon('play_arrow'), 'Open in library')
+            ].filter(Boolean));
+            if (d.Cast && d.Cast.length) cast.replaceChildren(h('div', { class: 'dsc-cast', tabindex: '0', 'aria-label': 'Cast' }, d.Cast.map(p => h('div', null, p.Photo ? h('img', { class: 'ph', src: p.Photo, alt: '', loading: 'lazy' }) : h('span', { class: 'ph' }), h('strong', null, p.Name), p.Role && h('div', { class: 'dsc-sub' }, p.Role)))));
+        };
+        fill({});
+        show(h('button', { class: 'dsc-btn bare', type: 'button', onclick: () => lastTitles ? grid() : home() }, icon('arrow_back'), 'Back to results'),
+            h('div', { class: 'dsc-hero' }, poster(x.Poster, x.Name), info), cast, rel);
+        releases(x, rel, t);
+        try { const d = await call('GET', 'Details', null, { tmdbId: x.TmdbId, kind: x.Kind }); if (t === turn) { fill(d); backdrop(d.Backdrop); } } catch (_) { /* basic details are already shown */ }
+    }
+
+    function releases(x, box, t) {
+        const series = x.Kind === 'series';
+        const f = { res: '', sort: 'best', loose: false, season: series ? 1 : null, episode: null };
+        let job = null, state = null, run = 0; const added = {};
+        const list = h('div'), bar = h('i'), status = h('span', { class: 'dsc-sub', role: 'status' });
+        const chips = ['', '2160p', '1080p', '720p'].map(r => h('button', { type: 'button', class: 'dsc-chip', 'aria-pressed': String(!r), onclick: e => { f.res = r; chips.forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); draw(); } }, r === '2160p' ? '4K' : r || 'Any quality'));
+        const loose = h('button', { type: 'button', class: 'dsc-chip', 'aria-pressed': 'false', onclick: e => { f.loose = !f.loose; e.currentTarget.setAttribute('aria-pressed', String(f.loose)); draw(); } }, 'Show poor matches');
+        const sort = h('select', { 'aria-label': 'Sort releases', onchange: e => { f.sort = e.target.value; draw(); } }, h('option', { value: 'best' }, 'Best first'), h('option', { value: 'seed' }, 'Most seeders'), h('option', { value: 'big' }, 'Largest'), h('option', { value: 'small' }, 'Smallest'));
+        const range = (n, all, one) => [h('option', { value: '' }, all), ...Array.from({ length: n }, (_, i) => h('option', { value: i + 1 }, one + ' ' + (i + 1)))];
+        const season = series && h('select', { 'aria-label': 'Season', onchange: e => { f.season = +e.target.value || null; if (!f.season) { f.episode = null; ep.value = ''; } ep.disabled = !f.season; start(); } }, range(30, 'All seasons', 'Season'));
+        const ep = series && h('select', { 'aria-label': 'Episode', onchange: e => { f.episode = +e.target.value || null; start(); } }, range(40, 'Whole season', 'Episode'));
+        if (season) season.value = '1';
+        box.append(h('div', { class: 'dsc-bar' }, h('h2', null, 'Releases'), season, ep, h('span', { class: 'sp' }), status), h('div', { class: 'dsc-prog' }, bar), h('div', { class: 'dsc-bar', style: 'margin-top:1em' }, chips, loose, h('span', { class: 'sp' }), sort), list);
+
+        async function start() {
+            const mine = ++run; clearTimeout(timer); state = null; bar.style.width = '4%'; status.textContent = 'Asking Jackett…'; list.replaceChildren();
+            try {
+                job = (await call('POST', 'Search', { Kind: x.Kind, Title: x.Name, Year: x.Year, Season: f.season, Episode: f.episode })).Id;
+                poll(mine);
+            } catch (e) { if (t === turn && mine === run) { status.textContent = ''; bar.style.width = '0'; list.replaceChildren(bad(e.message)); } }
+        }
+        async function poll(mine) {
+            if (t !== turn || mine !== run) return;
+            try { const s = await call('GET', 'Search/' + job); if (t !== turn || mine !== run) return; state = s; draw(); if (s.Done) return; } catch (_) { /* try again */ }
+            timer = setTimeout(() => poll(mine), 1500);
+        }
+        function draw() {
+            if (!state) return;
+            bar.style.width = Math.max(4, 100 * state.Finished / state.Total) + '%';
+            status.textContent = state.Done ? `${state.Total - state.Failed.length} of ${state.Total} indexers answered` : `Checked ${state.Finished} of ${state.Total} indexers…`;
+            const by = { best: (a, b) => b.Score - a.Score, seed: (a, b) => b.Seeders - a.Seeders, big: (a, b) => b.Size - a.Size, small: (a, b) => a.Size - b.Size }[f.sort];
+            const hit = state.Results.filter(r => (f.loose || r.IsMatch) && (!f.res || r.Resolution === f.res)).sort(by);
+            const hidden = state.Results.filter(r => !r.IsMatch).length;
+            loose.textContent = `Show poor matches${hidden ? ` (${hidden})` : ''}`;
+            if (!hit.length) return list.replaceChildren(state.Done ? empty('search_off', 'No matching releases.', h('br'), series ? 'Try another season, or search for the whole season.' : 'Try any quality, or show poor matches.') : h('div', { class: 'dsc-empty' }, 'Looking for releases…'));
+            const top = f.sort === 'best' && hit[0].IsMatch && !hit[0].IsCam && hit[0].Seeders > 0 ? hit[0] : null;
+            list.replaceChildren(...hit.slice(0, 120).map(r => row(r, r === top)));
+        }
+        function row(r, best) {
+            const b = h('button', { type: 'button', class: 'dsc-btn' + (best ? ' go' : ''), disabled: !!added[r.Id] }, icon(added[r.Id] ? 'check' : 'download'), added[r.Id] || 'Download');
+            b.setAttribute('aria-label', (added[r.Id] || 'Download') + ': ' + r.Title);
+            const err = h('div', { class: 'cam', role: 'alert', hidden: true });
+            b.addEventListener('click', async () => {
+                added[r.Id] = 'Adding…'; b.disabled = true; b.lastChild.textContent = 'Adding…';
+                try {
+                    await call('POST', 'Add', { JobId: job, ReleaseId: r.Id, Kind: x.Kind, Title: x.Name, TmdbId: x.TmdbId, Year: x.Year, Season: f.season, Poster: x.Poster });
+                    added[r.Id] = 'Added'; badge();
+                } catch (e) { delete added[r.Id]; b.disabled = false; err.textContent = e.message; err.hidden = false; }
+                b.replaceChildren(icon(added[r.Id] ? 'check' : 'download'), added[r.Id] || 'Download');
+            });
+            return h('div', { class: 'dsc-row' + (best ? ' best' : '') },
+                h('div', { class: 'res' }, r.Resolution === '2160p' ? '4K' : r.Resolution || '–'),
+                h('div', { class: 't' }, best && h('span', { class: 'dsc-best' }, 'Best pick'), r.Title, h('div', { class: 'dsc-sub' }, r.IsCam && h('span', { class: 'cam' }, 'Cinema recording · '), [r.Tags.join(' · '), r.Trackers.slice(0, 3).join(', ') + (r.Trackers.length > 3 ? ` +${r.Trackers.length - 3}` : ''), age(r.Published)].filter(Boolean).join(' · ')), err),
+                h('div', { class: 'num s' }, size(r.Size)),
+                h('div', { class: 'num p' + (r.Seeders < 5 ? ' lo' : ''), title: 'Seeders' }, r.Seeders + (r.Seeders === 1 ? ' seeder' : ' seeders')), b);
+        }
+        start();
+    }
+
+    const label = d => {
+        if (d.Status === 'imported') return ['done', 'In your library'];
+        if (d.Status === 'attention') return ['warn', d.Message];
+        if (d.State === null || d.State === undefined) return ['warn', 'No longer in qBittorrent'];
+        if (/^(paused|stopped)DL/.test(d.State)) return ['', 'Paused'];
+        if (/error|missing/i.test(d.State)) return ['warn', 'qBittorrent reports a problem with this download'];
+        if (/metaDL/i.test(d.State)) return ['', 'Getting details…'];
+        if (d.Progress >= 1) return ['', 'Finished, adding to your library…'];
+        return ['', [Math.floor(d.Progress * 100) + '%', d.Speed ? size(d.Speed) + '/s' : 'Waiting for seeders', d.Speed && eta(d.Eta)].filter(Boolean).join(' · ')];
+    };
+
+    function downloads() {
+        stop(); backdrop(null); const t = turn; const box = h('div');
+        show(h('div', { class: 'dsc-bar' }, h('h2', null, 'Downloads')), box);
+        const act = async (d, a) => { if (a === 'remove' && !confirm(`Remove "${d.Title}" from this list and from qBittorrent? The downloaded files stay on the drive.`)) return; try { await call('POST', `Downloads/${d.Tag}/${a}`); clearTimeout(timer); load(); } catch (e) { box.prepend(bad(e.message)); } };
+        const button = (d, a, ic, text) => h('button', { type: 'button', class: 'dsc-btn bare', title: text, 'aria-label': `${text}: ${d.Title}`, 'data-k': d.Tag + a, onclick: () => act(d, a) }, icon(ic));
+        async function load() {
+            if (t !== turn) return;
+            try {
+                const l = await call('GET', 'Downloads'); if (t !== turn) return;
+                const focus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
+                box.replaceChildren(...(l.length ? l.map(d => {
+                    const [c, text] = label(d), paused = /^(paused|stopped)/.test(d.State || ''), going = d.Status === 'downloading' && d.State && d.Progress < 1;
+                    const p = h('i'); p.style.width = 100 * (d.Progress || 0) + '%';
+                    return h('div', { class: 'dsc-dl' }, poster(d.Poster, ''), h('div', null, h('strong', null, d.Title + (d.Year ? ` (${d.Year})` : '') + (d.Season ? ` · Season ${d.Season}` : '')), h('div', { class: 'dsc-sub', style: 'overflow-wrap:anywhere' }, d.Release), going && h('div', { class: 'dsc-prog' }, p), h('div', { class: c }, text, d.Size ? h('span', { class: 'dsc-sub' }, ' · ' + size(d.Size)) : null)),
+                        h('div', { class: 'acts' }, d.Status === 'attention' && button(d, 'retry', 'refresh', 'Try adding to library again'), going && button(d, paused ? 'resume' : 'pause', paused ? 'play_arrow' : 'pause', paused ? 'Resume' : 'Pause'), button(d, 'remove', 'close', 'Remove')));
+                }) : [empty('download', 'Nothing here yet.', h('br'), 'Downloads you start from Discover show up here.')]));
+                if (focus) { const n = box.querySelector(`[data-k="${focus}"]`); if (n) n.focus(); }
+                count(l);
+            } catch (e) { if (t === turn) box.replaceChildren(bad(e.message)); return; }
+            timer = setTimeout(load, 3000);
+        }
+        load();
+    }
+
+    const count = l => { const n = l.filter(d => d.Status === 'downloading' && d.State).length; $('dscCount').hidden = !n; $('dscCount').textContent = n; };
+    const badge = async () => { try { count(await call('GET', 'Downloads')); } catch (_) { /* shown on the Downloads view */ } };
+
+    $('dscForm').addEventListener('submit', e => { e.preventDefault(); search(); });
+    page.querySelectorAll('[data-kind]').forEach(b => b.addEventListener('click', () => { setKind(b.dataset.kind); if ($('dscQuery').value.trim()) search(); }));
+    $('dscDownloads').addEventListener('click', downloads);
+    page.addEventListener('viewshow', () => { if (!view.childNodes.length) home(); badge(); clearInterval(dlTimer); dlTimer = setInterval(badge, 20000); $('dscQuery').focus(); });
+    page.addEventListener('viewhide', () => { clearInterval(dlTimer); stop(); view.replaceChildren(); });
+}

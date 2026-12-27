@@ -1,0 +1,22 @@
+<div id="DiscoverSettingsPage" data-role="page" class="page type-interior pluginConfigurationPage" data-title="Discover settings" data-controller="__plugin/discoversettings.js">
+<div data-role="content"><div class="content-primary">
+<form id="dscSettings" autocomplete="off">
+  <h1>Discover settings</h1>
+  <h2>Jackett</h2>
+  <div class="inputContainer"><input is="emby-input" type="text" id="JackettUrl" label="Address" required><div class="fieldDescription">As Jellyfin reaches it. The default works when both run in the same Docker network.</div></div>
+  <div class="inputContainer"><input is="emby-input" type="password" id="JackettApiKey" label="API key" autocomplete="new-password"><div class="fieldDescription">Shown at the top right of Jackett's own page. Leave empty to keep the saved one.</div></div>
+  <h2>qBittorrent</h2>
+  <div class="inputContainer"><input is="emby-input" type="text" id="QbitUrl" label="Address" required></div>
+  <div class="inputContainer"><input is="emby-input" type="text" id="QbitUsername" label="Username" autocomplete="off"></div>
+  <div class="inputContainer"><input is="emby-input" type="password" id="QbitPassword" label="Password" autocomplete="new-password"><div class="fieldDescription">Leave empty to keep the saved one. Both secrets are stored as plain text in this plugin's settings file.</div></div>
+  <h2>Folders</h2>
+  <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="AutoImport"><span>Add finished downloads to the library</span></label>
+  <div class="fieldDescription checkboxFieldDescription">Files are linked under a clean name, so they use no extra space and keep seeding.</div>
+  <div class="inputContainer"><input is="emby-input" type="text" id="QbitDownloadPath" label="Download folder, as qBittorrent sees it" required></div>
+  <div class="inputContainer"><input is="emby-input" type="text" id="LocalDownloadPath" label="The same folder, as Jellyfin sees it" required></div>
+  <div class="inputContainer"><input is="emby-input" type="text" id="MoviesPath" label="Movies library folder" required></div>
+  <div class="inputContainer"><input is="emby-input" type="text" id="ShowsPath" label="Shows library folder" required></div>
+  <div id="dscTest" role="status" style="line-height:1.8;margin:1em 0"></div>
+  <button is="emby-button" type="submit" class="raised button-submit block"><span>Save and test</span></button>
+  <a is="emby-linkbutton" class="raised block" href="#/configurationpage?name=Discover" style="text-align:center">Open Discover</a>
+</form></div></div></div>

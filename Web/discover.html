@@ -1,0 +1,89 @@
+<div id="DiscoverPage" data-role="page" class="page type-interior pluginConfigurationPage" data-title="Discover" data-controller="__plugin/discover.js">
+<style>
+#DiscoverPage{--a:var(--jf-palette-primary-main,#00a4dc);--line:rgba(255,255,255,.1);--soft:rgba(255,255,255,.06);--mute:rgba(255,255,255,.66);color:#f4f4f4}
+#DiscoverPage *{box-sizing:border-box}
+#DiscoverPage [hidden]{display:none!important}
+.dsc{max-width:1500px;margin:0 auto;padding:1.2em clamp(1em,3vw,3em) 5em;position:relative}
+.dsc button,.dsc input,.dsc select{font:inherit;color:inherit}
+.dsc button{cursor:pointer}
+.dsc :focus-visible{outline:2px solid var(--a);outline-offset:3px}
+.dsc-top{display:flex;gap:.8em;flex-wrap:wrap;align-items:center;margin-bottom:1.8em}
+.dsc-search{flex:1 1 20em;display:flex;align-items:center;background:var(--soft);border:1px solid var(--line);border-radius:.6em;padding:0 .4em 0 1em}
+.dsc-search:focus-within{border-color:var(--a)}
+.dsc-search input{flex:1;min-width:0;background:none;border:0;outline:0!important;padding:.85em .7em;font-size:1.1em}
+.dsc-seg{display:inline-flex;background:var(--soft);border-radius:.6em;padding:.25em}
+.dsc-seg button{background:none;border:0;border-radius:.45em;padding:.6em 1em;color:var(--mute)}
+.dsc-seg button[aria-pressed=true]{background:rgba(255,255,255,.14);color:#fff}
+.dsc-btn{display:inline-flex;align-items:center;justify-content:center;gap:.45em;background:rgba(255,255,255,.12);border:0;border-radius:.5em;padding:.65em 1.1em;white-space:nowrap;text-decoration:none;color:inherit}
+.dsc-btn:hover{background:rgba(255,255,255,.2)}
+.dsc-btn.go{background:var(--a);color:#fff;font-weight:600}
+.dsc-btn.go:hover{filter:brightness(1.12)}
+.dsc-btn:disabled{opacity:.6;cursor:default}
+.dsc-btn.bare{background:none;padding:.65em}
+.dsc-btn.bare:hover{background:var(--soft)}
+.dsc-count{background:var(--a);color:#fff;border-radius:1em;padding:.05em .55em;font-size:.8em;margin-left:.4em}
+.dsc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1.6em 1.1em}
+.dsc-card{background:none;border:0;padding:0;text-align:left;display:block;width:100%}
+.dsc-art{position:relative;display:block;aspect-ratio:2/3;border-radius:.6em;overflow:hidden;background:linear-gradient(160deg,#2a2f36,#17191d);box-shadow:0 6px 20px rgba(0,0,0,.35);transition:transform .18s}
+.dsc-card:hover .dsc-art{transform:translateY(-4px)}
+.dsc-art img{width:100%;height:100%;object-fit:cover;display:block}
+.dsc-art .none{position:absolute;inset:0;display:grid;place-items:center;padding:1em;text-align:center;color:var(--mute)}
+.dsc-have{position:absolute;left:.5em;bottom:.5em;background:rgba(0,0,0,.78);border-radius:.4em;padding:.25em .55em;font-size:.8em;display:flex;gap:.3em;align-items:center}
+.dsc-name{display:block;margin-top:.6em;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.dsc-sub{color:var(--mute);font-size:.92em}
+.dsc-back{position:absolute;inset:0 0 auto;height:min(68vh,640px);background-size:cover;background-position:center 20%;opacity:0;transition:opacity .5s;z-index:0;-webkit-mask-image:linear-gradient(#000 20%,transparent);mask-image:linear-gradient(#000 20%,transparent)}
+.dsc-back.on{opacity:.42}
+.dsc-main{position:relative;z-index:1}
+.dsc-hero{display:grid;grid-template-columns:minmax(150px,250px) 1fr;gap:clamp(1.2em,3vw,2.8em);align-items:end;margin:1em 0 2.4em}
+.dsc-hero h1{margin:0 0 .3em;font-size:clamp(1.8em,4vw,3em);line-height:1.1;font-weight:700;text-wrap:balance}
+.dsc-logo{max-width:min(400px,80%);max-height:130px;display:block;margin-bottom:1em;filter:drop-shadow(0 2px 10px rgba(0,0,0,.6))}
+.dsc-facts{display:flex;flex-wrap:wrap;gap:.3em 1.1em;color:rgba(255,255,255,.85);margin-bottom:.9em}
+.dsc-over{max-width:68ch;line-height:1.6;margin:0 0 1.1em}
+.dsc-tag{font-style:italic;color:var(--mute);margin:0 0 .6em}
+.dsc-cast{display:flex;gap:1em;overflow-x:auto;padding:.2em 0 .8em;margin-bottom:1.6em}
+.dsc-cast div{flex:0 0 92px;font-size:.86em;line-height:1.3}
+.dsc-cast .ph{width:92px;height:92px;border-radius:50%;object-fit:cover;background:#2a2f36;margin-bottom:.5em;display:block}
+.dsc h2{font-size:1.35em;font-weight:600;margin:0}
+.dsc-bar{display:flex;flex-wrap:wrap;gap:.7em 1em;align-items:center;margin-bottom:1em}
+.dsc-bar .sp{flex:1}
+.dsc-chip{background:var(--soft);border:1px solid transparent;border-radius:2em;padding:.4em .95em}
+.dsc-chip[aria-pressed=true]{border-color:var(--a);background:rgba(0,164,220,.18)}
+.dsc select{background:#26282c;border:1px solid var(--line);border-radius:.5em;padding:.5em .7em}
+.dsc-prog{height:3px;background:var(--soft);border-radius:2px;overflow:hidden;margin-bottom:.6em}
+.dsc-prog i{display:block;height:100%;background:var(--a);width:0;transition:width .4s}
+.dsc-row{display:grid;grid-template-columns:4.4em minmax(0,1fr) 5.5em 7em auto;gap:.4em 1.1em;align-items:center;padding:.95em .8em;border-top:1px solid var(--line)}
+.dsc-row.best{background:rgba(0,164,220,.1);border:1px solid rgba(0,164,220,.45);border-radius:.6em;margin-bottom:.7em}
+.dsc-row .res{font-weight:700;font-size:1.05em}
+.dsc-row .t{overflow-wrap:anywhere;line-height:1.35}
+.dsc-row .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dsc-row .lo{color:#ffb257}
+.dsc-row .cam{color:#ff8f86;font-weight:600}
+.dsc-best{display:block;color:#7fd7f5;font-size:.86em;font-weight:600;margin-bottom:.15em}
+.dsc-note{padding:1em 1.2em;border-radius:.6em;background:var(--soft);line-height:1.5;margin-bottom:1.2em}
+.dsc-note.bad{background:rgba(255,99,88,.14)}
+.dsc-home{min-height:46vh;display:flex;flex-direction:column;justify-content:flex-end;padding:0 0 2em}
+.dsc-home h1{font-size:clamp(2em,4.5vw,3.4em);line-height:1.1;margin:0 0 .3em;font-weight:700}
+.dsc-home p{margin:0;font-size:1.1em;color:rgba(255,255,255,.85);max-width:46ch;line-height:1.5}
+.dsc-shelf{margin-top:1.2em}
+.dsc-empty{text-align:center;padding:4.5em 1em;color:var(--mute);line-height:1.6}
+.dsc-empty .material-icons{font-size:3.4em;opacity:.55;display:block;margin-bottom:.3em}
+.dsc-dl{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:1.2em;align-items:center;padding:1em 0;border-top:1px solid var(--line)}
+.dsc-dl .dsc-art{border-radius:.4em;box-shadow:none}
+.dsc-dl .dsc-prog{height:6px;border-radius:3px;margin:.6em 0 .4em}
+.dsc-dl .done{color:#7ddc9a}.dsc-dl .warn{color:#ffb257}
+@media(max-width:760px){.dsc-hero{grid-template-columns:110px 1fr;align-items:start}.dsc-row{grid-template-columns:3.6em minmax(0,1fr) auto}.dsc-row .num{text-align:left;grid-row:2}.dsc-row .num.s{grid-column:1}.dsc-row .num.p{grid-column:2}.dsc-row .dsc-btn{grid-column:3;grid-row:1/3;font-size:0;padding:11px}.dsc-row .dsc-btn .material-icons{font-size:22px}.dsc-grid{grid-template-columns:repeat(auto-fill,minmax(105px,1fr))}.dsc-dl{grid-template-columns:56px minmax(0,1fr)}.dsc-dl .acts{grid-column:2}}
+@media(prefers-reduced-motion:reduce){.dsc *{transition:none!important}}
+</style>
+<div data-role="content">
+  <div class="dsc-back" id="dscBack"></div>
+  <div class="dsc"><div class="dsc-main">
+    <form class="dsc-top" id="dscForm" role="search">
+      <label class="dsc-search"><span class="material-icons search" aria-hidden="true"></span><input id="dscQuery" type="search" autocomplete="off" placeholder="Search for a movie or show" aria-label="Search for a movie or show"><button class="dsc-btn bare" type="submit" aria-label="Search"><span class="material-icons arrow_forward" aria-hidden="true"></span></button></label>
+      <div class="dsc-seg" role="group" aria-label="What to search for"><button type="button" data-kind="movie" aria-pressed="true">Movies</button><button type="button" data-kind="series" aria-pressed="false">Shows</button></div>
+      <button type="button" class="dsc-btn" id="dscDownloads"><span class="material-icons download" aria-hidden="true"></span>Downloads<span class="dsc-count" id="dscCount" hidden></span></button>
+      <a class="dsc-btn bare" href="#/configurationpage?name=DiscoverSettings" aria-label="Discover settings" title="Discover settings"><span class="material-icons settings" aria-hidden="true"></span></a>
+    </form>
+    <div id="dscView" aria-live="polite"></div>
+  </div></div>
+</div>
+</div>
