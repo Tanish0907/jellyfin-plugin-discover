@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.3.1.0",
+        "changelog": "Built-in streaming engine, music, books and GPU compression",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Tanish0907/jellyfin-plugin-discover/releases/download/v1.3.1/discover_1.3.1.zip",
+        "checksum": "055eba59c43cfe52272347253edbc50b",
+        "timestamp": "2026-12-29T21:22:17Z"
+      },
+      {
         "version": "1.1.0.0",
         "changelog": "Stream torrents while they download",
         "targetAbi": "12.4.0.0",
