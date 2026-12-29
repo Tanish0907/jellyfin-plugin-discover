@@ -89,7 +89,8 @@ public class Streamer(QbitClient qbit, DownloadStore store, IServerApplicationHo
         if (videos.Count == 0) throw new DiscoverException("There is no video in this download.");
         var largest = videos.MaxBy(f => f.Size)!;
         // Extras next to a film are much smaller than the film; episodes are all of a similar size.
-        if (item.Kind != "series") videos = videos.Where(f => f.Size > largest.Size * 0.4).ToList();
+        if (!Kinds.IsVideo(item.Kind)) throw new DiscoverException("Only films and shows can be streamed.");
+        if (item.Kind != Kinds.Series) videos = videos.Where(f => f.Size > largest.Size * 0.4).ToList();
         state.Files = videos.Select(f => new StreamChoice(f.Index, Path.GetFileNameWithoutExtension(f.Name))).ToList();
         var index = wanted ?? item.StreamFile ?? (videos.Count == 1 ? videos[0].Index : item.Kind == "series"
             ? videos.FirstOrDefault(f => item.Episode is not null && ReleaseParser.EpisodeOf(Path.GetFileName(f.Name))?.Episode == item.Episode)?.Index : largest.Index);
@@ -216,7 +217,8 @@ public class Streamer(QbitClient qbit, DownloadStore store, IServerApplicationHo
     /// <summary>Copies part of the file, waiting at any gap until qBittorrent has filled it.</summary>
     public async Task Copy(StreamFile f, long from, long count, Stream to, CancellationToken ct)
     {
-        var buffer = new byte[128 * 1024];
+        // Large reads: the drive and its NTFS driver are far quicker with few big reads than many small ones.
+        var buffer = new byte[1024 * 1024];
         FileStream? file = null;
         try
         {
@@ -266,19 +268,36 @@ public class Streamer(QbitClient qbit, DownloadStore store, IServerApplicationHo
         throw new IOException("Jellyfin can't see the file. Check the download folders in Discover settings.");
     }
 
-    private async Task<MediaSourceInfo> Probe(StreamFile f, Tracked item)
+    private Task<MediaSourceInfo> Probe(StreamFile f, Tracked item) =>
+        StreamProbe.Run(encoder, $"{host.GetApiUrlForLocalAccess(null, false).TrimEnd('/')}/DiscoverPlugin/Stream/{f.Token}/{f.File.Index}", item.Release, f.File.Name, f.File.Size, TimeSpan.FromMinutes(2));
+}
+
+/// <summary>Reads a stream's tracks through ffmpeg and describes it to Jellyfin as something it must always convert.</summary>
+public static class StreamProbe
+{
+    /// <summary>ffmpeg's own demuxer name for the file, since Jellyfin passes the container to ffmpeg as <c>-f</c>.</summary>
+    public static string InputFormat(string name) => Path.GetExtension(name).ToLowerInvariant() switch
     {
-        var url = $"{host.GetApiUrlForLocalAccess(null, false).TrimEnd('/')}/DiscoverPlugin/Stream/{f.Token}/{f.File.Index}";
-        var source = new MediaSourceInfo { Path = url, Protocol = MediaProtocol.Http, IsRemote = true, Name = item.Release };
-        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        ".mp4" or ".m4v" or ".mov" => "mov",
+        ".avi" => "avi",
+        ".ts" or ".m2ts" => "mpegts",
+        ".wmv" => "asf",
+        _ => "matroska"
+    };
+
+    public static async Task<MediaSourceInfo> Run(IMediaEncoder encoder, string url, string name, string fileName, long size, TimeSpan timeout)
+    {
+        var source = new MediaSourceInfo { Path = url, Protocol = MediaProtocol.Http, IsRemote = true, Name = name };
+        using var limit = new CancellationTokenSource(timeout);
         var info = await encoder.GetMediaInfo(new MediaInfoRequest { MediaSource = source, MediaType = DlnaProfileType.Video, ExtractChapters = false }, limit.Token).ConfigureAwait(false);
         var streams = info.MediaStreams ?? [];
         if (streams.All(x => x.Type != MediaStreamType.Video)) throw new InvalidDataException("No video track was found.");
         return new MediaSourceInfo
         {
-            Path = url, Protocol = MediaProtocol.Http, IsRemote = true, Name = item.Release,
-            // An unknown container makes every app ask the server to repackage the video. Sent as it is, it couldn't be searched through.
-            Container = "discover", Bitrate = info.Bitrate, RunTimeTicks = info.RunTimeTicks, Size = f.File.Size,
+            Path = url, Protocol = MediaProtocol.Http, IsRemote = true, Name = name,
+            // Jellyfin hands the container to ffmpeg as its input format, so it must be a real one. Direct play and
+            // direct stream are switched off below, which still makes every app ask the server to repackage the video.
+            Container = InputFormat(fileName), Bitrate = info.Bitrate, RunTimeTicks = info.RunTimeTicks, Size = size,
             // Reading text subtitles means reading the whole file, which would stall until the download ends.
             MediaStreams = streams.Where(x => x.Type is MediaStreamType.Video or MediaStreamType.Audio || (x.Type == MediaStreamType.Subtitle && !x.IsTextSubtitleStream)).ToList(),
             SupportsDirectPlay = false, SupportsDirectStream = false, SupportsTranscoding = true, SupportsProbing = false

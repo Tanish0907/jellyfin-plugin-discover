@@ -1,8 +1,10 @@
 using System.ComponentModel.DataAnnotations;
 using Jellyfin.Plugin.Discover.Services;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Configuration;
@@ -20,7 +22,10 @@ public class AddRequest
     [Required] public string ReleaseId { get; set; } = string.Empty;
     [Required] public string Kind { get; set; } = "movie";
     [Required] public string Title { get; set; } = string.Empty;
-    [Required, RegularExpression(@"^\d{1,10}$")] public string TmdbId { get; set; } = string.Empty;
+
+    /// <summary>TMDb id for films and shows, MusicBrainz id for albums, empty for books.</summary>
+    [RegularExpression(@"^[0-9A-Za-z-]{0,40}$")] public string? TmdbId { get; set; }
+    public string? Artist { get; set; }
     public int? Year { get; set; }
     public int? Season { get; set; }
     public int? Episode { get; set; }
@@ -34,7 +39,7 @@ public class AddRequest
 [ApiController]
 [Authorize(Policy = "RequiresElevation")]
 [Route("DiscoverPlugin")]
-public class DiscoverController(IProviderManager providers, SearchJobs jobs, JackettClient jackett, QbitClient qbit, DownloadStore store, Importer importer, Streamer streamer, ILogger<DiscoverController> log) : ControllerBase
+public class DiscoverController(IProviderManager providers, SearchJobs jobs, JackettClient jackett, QbitClient qbit, DownloadStore store, Importer importer, Streamer streamer, TorrentEngine engine, TmdbDirect tmdbDirect, IServerConfigurationManager serverConfig, ILogger<DiscoverController> log) : ControllerBase
 {
     private const string Tmdb = "TheMovieDb";
     private const string TmdbKey = "Tmdb";
@@ -43,25 +48,73 @@ public class DiscoverController(IProviderManager providers, SearchJobs jobs, Jac
 
     private static string? Image(string? url, string size) => url is not null && url.StartsWith("https://image.tmdb.org/t/p/", StringComparison.Ordinal) ? "https://image.tmdb.org/t/p/" + size + url[url.LastIndexOf('/')..] : null;
 
+    /// <summary>"Artist - Album" or "Author - Title" splits into its two parts.</summary>
+    private static (string? Artist, string Title) Split(string query)
+    {
+        var i = query.IndexOf(" - ", StringComparison.Ordinal);
+        return i > 0 ? (query[..i].Trim(), query[(i + 3)..].Trim()) : (null, query.Trim());
+    }
+
+    private async Task<ActionResult> Albums(string query, CancellationToken ct)
+    {
+        var (artist, title) = Split(query);
+        var list = new List<object>();
+        try
+        {
+            var info = new AlbumInfo { Name = title, MetadataLanguage = "en" };
+            if (artist is not null) info.AlbumArtists = [artist];
+            var found = await providers.GetRemoteSearchResults<MusicAlbum, AlbumInfo>(new RemoteSearchQuery<AlbumInfo> { SearchInfo = info, SearchProviderName = "MusicBrainz", IncludeDisabledProviders = true }, ct).ConfigureAwait(false);
+            foreach (var r in found.Take(40))
+            {
+                var id = r.GetProviderId(MediaBrowser.Model.Entities.MetadataProvider.MusicBrainzReleaseGroup) ?? r.GetProviderId(MediaBrowser.Model.Entities.MetadataProvider.MusicBrainzAlbum) ?? string.Empty;
+                var by = r.AlbumArtist?.Name ?? r.Artists?.FirstOrDefault()?.Name ?? artist;
+                list.Add(new { Kind = Kinds.Music, TmdbId = id, r.Name, Artist = by, Year = r.ProductionYear ?? r.PremiereDate?.Year, r.Overview, Poster = r.ImageUrl, LibraryId = importer.InLibrary(Kinds.Music, id)?.Id.ToString("N") });
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { log.LogInformation(e, "MusicBrainz search failed, searching releases directly"); }
+
+        // MusicBrainz needs some searches spelt exactly. The torrent search works without it.
+        list.Add(new { Kind = Kinds.Music, TmdbId = string.Empty, Name = title, Artist = artist, Year = (int?)null, Overview = (string?)null, Poster = (string?)null, LibraryId = (string?)null, Direct = true });
+        return Ok(list);
+    }
+
     [HttpGet("Titles")]
     public async Task<ActionResult> Titles([FromQuery, Required] string query, [FromQuery] string kind = "movie", CancellationToken ct = default)
     {
+        kind = Kinds.Of(kind);
+        if (kind == Kinds.Music) return await Albums(query, ct).ConfigureAwait(false);
+        if (kind == Kinds.Book)
+        {
+            var (author, title) = Split(query);
+            return Ok(new[] { new { Kind = Kinds.Book, TmdbId = string.Empty, Name = title, Artist = author, Year = (int?)null, Overview = (string?)null, Poster = (string?)null, LibraryId = (string?)null, Direct = true } });
+        }
+
         try
         {
             var found = kind == "series"
                 ? await providers.GetRemoteSearchResults<Series, SeriesInfo>(new RemoteSearchQuery<SeriesInfo> { SearchInfo = new SeriesInfo { Name = query, MetadataLanguage = "en" }, SearchProviderName = Tmdb, IncludeDisabledProviders = true }, ct).ConfigureAwait(false)
                 : await providers.GetRemoteSearchResults<Movie, MovieInfo>(new RemoteSearchQuery<MovieInfo> { SearchInfo = new MovieInfo { Name = query, MetadataLanguage = "en" }, SearchProviderName = Tmdb, IncludeDisabledProviders = true }, ct).ConfigureAwait(false);
-            return Ok(found.Select(r => (r, id: r.GetProviderId(TmdbKey))).Where(x => x.id is not null).Take(40).Select(x => new
-            {
-                Kind = kind, TmdbId = x.id, x.r.Name, Year = x.r.ProductionYear ?? x.r.PremiereDate?.Year, x.r.Overview, Poster = Image(x.r.ImageUrl, "w342"),
-                LibraryId = importer.InLibrary(kind, x.id!)?.Id.ToString("N")
-            }).ToList());
+            var hits = found.Select(r => (r, id: r.GetProviderId(TmdbKey))).Where(x => x.id is not null)
+                .Select(x => new TmdbHit(x.id!, x.r.Name ?? "?", x.r.ProductionYear ?? x.r.PremiereDate?.Year, x.r.Overview, Image(x.r.ImageUrl, "w342"))).ToList();
+            // Jellyfin's lookup reports network failures as "nothing found", so an empty answer is checked again at api.tmdb.org.
+            if (hits.Count == 0) hits = await tmdbDirect.Search(kind, query, TmdbApiKey(), ct).ConfigureAwait(false);
+            return Ok(hits.Take(40).Select(h => new { Kind = kind, TmdbId = h.Id, h.Name, h.Year, h.Overview, h.Poster, LibraryId = importer.InLibrary(kind, h.Id)?.Id.ToString("N") }).ToList());
         }
-        catch (HttpRequestException e)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
             log.LogWarning(e, "TheMovieDb search failed");
-            return Problem(new DiscoverException("Can't reach TheMovieDb right now."));
+            return Problem(new DiscoverException("Can't reach TheMovieDb right now. This network may be blocking it."));
         }
+        catch (DiscoverException e) { return Problem(e); }
+    }
+
+    /// <summary>The key set in Jellyfin's TMDb plugin, if any.</summary>
+    private string? TmdbApiKey()
+    {
+        var file = Path.Combine(serverConfig.ApplicationPaths.PluginConfigurationsPath, "Jellyfin.Plugin.Tmdb.xml");
+        if (!System.IO.File.Exists(file)) return null;
+        try { return System.Xml.Linq.XDocument.Load(file).Root?.Element("TmdbApiKey")?.Value; }
+        catch (System.Xml.XmlException) { return null; }
     }
 
     [HttpGet("Details")]
@@ -125,10 +178,17 @@ public class DiscoverController(IProviderManager providers, SearchJobs jobs, Jac
             var release = jobs.Get(a.JobId)?.Find(a.ReleaseId) ?? throw new DiscoverException("This search has expired. Search again.");
             var tag = "jf-" + Guid.NewGuid().ToString("N")[..12];
             var (magnet, file) = await jackett.Resolve(release, ct).ConfigureAwait(false);
-            await qbit.Add(magnet, file, tag, a.Stream, ct).ConfigureAwait(false);
+            var kind = Kinds.Of(a.Kind);
+            if (Kinds.IsVideo(kind) && string.IsNullOrEmpty(a.TmdbId)) throw new DiscoverException("This title has no TMDb id.");
+            // Streams go to the built-in engine: it starts after a few megabytes and seeks instantly.
+            var builtin = a.Stream && Kinds.IsVideo(kind) && Plugin.Instance!.Configuration.StreamEngine;
+            if (builtin) await engine.Add(tag, magnet, file).ConfigureAwait(false);
+            else await qbit.Add(magnet, file, tag, a.Stream && Kinds.IsVideo(kind), ct).ConfigureAwait(false);
             store.Change(l => l.Add(new Tracked
             {
-                Tag = tag, Kind = a.Kind == "series" ? "series" : "movie", Title = a.Title, Year = a.Year, TmdbId = a.TmdbId, Season = a.Season, Episode = a.Episode, Poster = Image(a.Poster, "w342"), Release = release.Title
+                Engine = builtin ? TorrentEngine.Builtin : null,
+                Tag = tag, Kind = kind, Title = a.Title, Artist = a.Artist, Year = a.Year, TmdbId = a.TmdbId ?? string.Empty, Season = a.Season, Episode = a.Episode,
+                Poster = Kinds.IsVideo(kind) ? Image(a.Poster, "w342") : a.Poster is { } p && p.StartsWith("https://", StringComparison.Ordinal) ? p : null, Release = release.Title
             }));
             return Ok(new { Tag = tag });
         }
@@ -140,11 +200,17 @@ public class DiscoverController(IProviderManager providers, SearchJobs jobs, Jac
     {
         try
         {
-            var torrents = await qbit.List(ct).ConfigureAwait(false);
-            return Ok(store.All().OrderByDescending(t => t.Added).Select(t =>
+            var items = store.All();
+            // Streams on the built-in engine don't need qBittorrent, so its absence shouldn't hide them.
+            List<Torrent> torrents = [];
+            try { torrents = await qbit.List(ct).ConfigureAwait(false); }
+            catch (DiscoverException) when (items.All(t => t.Engine == TorrentEngine.Builtin || t.Status != "downloading")) { }
+            return Ok(items.OrderByDescending(t => t.Added).Select(t =>
             {
                 var q = torrents.FirstOrDefault(x => x.Tags.Contains(t.Tag));
-                return new { t.Tag, t.Kind, t.Title, t.Year, t.Season, t.Poster, t.Release, t.Added, t.Status, t.Message, State = q?.State, Progress = q?.Progress, Size = q?.Size, Speed = q?.Speed, Eta = q?.Eta, Seeds = q?.Seeds };
+                if (t.Engine == TorrentEngine.Builtin && engine.Status(t.Tag) is { } e)
+                    q = new Torrent { State = e.State, Progress = e.Progress, Size = e.Size, Speed = e.Speed, Eta = e.Eta, Seeds = e.Seeds };
+                return new { Builtin = t.Engine == TorrentEngine.Builtin, t.Tag, t.Kind, t.Title, t.Artist, t.Year, t.Season, t.Poster, t.Release, t.Added, t.Status, t.Message, t.Compress, t.CompressPercent, t.SavedBytes, State = q?.State, Progress = q?.Progress, Size = q?.Size, Speed = q?.Speed, Eta = q?.Eta, Seeds = q?.Seeds };
             }).ToList());
         }
         catch (DiscoverException e) { return Problem(e); }
@@ -159,6 +225,13 @@ public class DiscoverController(IProviderManager providers, SearchJobs jobs, Jac
             {
                 store.Change(l => { if (l.FirstOrDefault(x => x.Tag == tag) is { } s) { s.Status = "downloading"; s.Message = null; } });
                 await importer.Run(ct).ConfigureAwait(false);
+                return NoContent();
+            }
+
+            if (store.All().FirstOrDefault(x => x.Tag == tag)?.Engine == TorrentEngine.Builtin)
+            {
+                await engine.Act(tag, what).ConfigureAwait(false);
+                if (what == "remove") store.Change(l => l.RemoveAll(x => x.Tag == tag));
                 return NoContent();
             }
 
@@ -187,7 +260,13 @@ public class DiscoverController(IProviderManager providers, SearchJobs jobs, Jac
         {
             Jackett = await Try(async () => $"Connected. {(await jackett.GetIndexers(null, ct).ConfigureAwait(false)).Count} indexers.").ConfigureAwait(false),
             Qbit = await Try(async () => $"Connected. qBittorrent {await qbit.Version(ct).ConfigureAwait(false)}.").ConfigureAwait(false),
-            Folders = new { Ok = Directory.Exists(c.LocalDownloadPath) && Directory.Exists(c.MoviesPath) && Directory.Exists(c.ShowsPath), Message = $"Downloads {Folder(c.LocalDownloadPath)}, movies {Folder(c.MoviesPath)}, shows {Folder(c.ShowsPath)}." }
+            Engine = new { Ok = true, Message = c.StreamEngine ? $"Streams use the built-in engine on port {c.StreamPort}{(engine.Running ? ", running" : ", starts with the first stream")}. Files go to {TorrentEngine.SaveRoot}." : "Off: streams go to qBittorrent." },
+            Folders = new
+            {
+                Ok = new[] { c.LocalDownloadPath, c.MoviesPath, c.ShowsPath, c.MusicPath, c.BooksPath }.All(Directory.Exists) && (string.IsNullOrWhiteSpace(c.LocalIncompletePath) || Directory.Exists(c.LocalIncompletePath)),
+                Message = $"Downloads {Folder(c.LocalDownloadPath)}, movies {Folder(c.MoviesPath)}, shows {Folder(c.ShowsPath)}, music {Folder(c.MusicPath)}, books {Folder(c.BooksPath)}"
+                    + (string.IsNullOrWhiteSpace(c.LocalIncompletePath) ? "." : $", unfinished downloads {Folder(c.LocalIncompletePath)}.")
+            }
         });
     }
 }

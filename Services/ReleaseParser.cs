@@ -35,6 +35,18 @@ public static partial class ReleaseParser
         ("Atmos", R(@"\batmos\b")), ("5.1", R(@"(?<!\d)5\W1(?!\d)")), ("7.1", R(@"(?<!\d)7\W1(?!\d)")), ("Hindi", R(@"\bhindi\b")), ("Multi audio", R(@"\b(multi|dual\W?audio|dual)\b")), ("Subs", R(@"\b(e-?subs?|msubs?)\b"))
     ];
 
+    private static readonly (string Tag, Regex Rx)[] MusicRules =
+    [
+        ("FLAC", R(@"\bflac\b")), ("Hi-Res", R(@"\b(24\W?bit|hi\W?res|24-(44|48|88|96|192))\b")), ("ALAC", R(@"\balac\b")), ("MP3", R(@"\bmp3\b")),
+        ("320 kbps", R(@"\b320\s?(k|kbps)?\b")), ("V0", R(@"\bv0\b")), ("AAC", R(@"\baac\b")), ("Opus", R(@"\bopus\b")), ("Discography", R(@"\b(discography|anthology|complete)\b")), ("Vinyl", R(@"\bvinyl\b"))
+    ];
+
+    private static readonly (string Tag, Regex Rx)[] BookRules =
+    [
+        ("EPUB", R(@"\bepub\b")), ("PDF", R(@"\bpdf\b")), ("MOBI", R(@"\bmobi\b")), ("AZW3", R(@"\bazw3?\b")), ("Comic", R(@"\b(cbz|cbr)\b")),
+        ("Audiobook", R(@"\b(audiobook|audio\W?book|m4b|unabridged|narrated)\b")), ("Collection", R(@"\b(collection|series|box\W?set|omnibus)\b"))
+    ];
+
     private static readonly Regex Cam = R(@"\b(cam|camrip|hd-?cam|hdts|ts|telesync|hdtc|telecine|predvd|pre-?dvd|dvdscr|screener)\b");
     private static readonly Regex Year = new(@"(?<!\d)(19[2-9]\d|20[0-4]\d)(?!\d)", RegexOptions.Compiled);
     private static readonly Regex SeasonEp = R(@"\bs(\d{1,2})(?:\W?e(\d{1,3}))?");
@@ -73,6 +85,7 @@ public static partial class ReleaseParser
 
     public static void Describe(Release r, SearchRequest q)
     {
+        if (q.Kind is Kinds.Music or Kinds.Book) { DescribeOther(r, q); return; }
         r.Resolution = Resolution(r.Title);
         r.IsCam = Cam.IsMatch(StripTitle(r.Title, q.Title));
         foreach (var (tag, rx) in TagRules)
@@ -82,6 +95,21 @@ public static partial class ReleaseParser
             + Math.Min(Math.Log2(r.Seeders + 1), 9) * 5
             + r.Resolution switch { "2160p" => 18, "1080p" => 20, "720p" => 8, _ => 0 }
             - (r.Seeders == 0 ? 60 : 0);
+    }
+
+    /// <summary>Music and books: no resolution or cinema recordings, and the title can sit anywhere in the release name.</summary>
+    private static void DescribeOther(Release r, SearchRequest q)
+    {
+        var music = q.Kind == Kinds.Music;
+        foreach (var (tag, rx) in music ? MusicRules : BookRules)
+            if (rx.IsMatch(r.Title)) r.Tags.Add(tag);
+        var n = " " + Normalize(r.Title) + " ";
+        bool Has(string? s) => string.IsNullOrWhiteSpace(s) || Normalize(s).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 1 || char.IsDigit(w[0])).All(w => n.Contains(" " + w + " ", StringComparison.Ordinal));
+        r.IsMatch = Has(q.Title) && Has(q.Artist);
+        var format = music
+            ? (r.Tags.Contains("FLAC") ? 12 : 0) + (r.Tags.Contains("Hi-Res") ? 3 : 0) + (r.Tags.Contains("320 kbps") || r.Tags.Contains("V0") ? 6 : 0) - (r.Tags.Contains("Discography") ? 10 : 0)
+            : (r.Tags.Contains("EPUB") ? 12 : 0) + (r.Tags.Contains("PDF") ? 4 : 0) - (r.Tags.Contains("Collection") ? 8 : 0);
+        r.Score = (r.IsMatch ? 100 : 0) + Math.Min(Math.Log2(r.Seeders + 1), 9) * 5 + format - (r.Seeders == 0 ? 60 : 0);
     }
 
     private static string StripTitle(string release, string title)
@@ -125,17 +153,21 @@ public static partial class ReleaseParser
 
 public class SearchRequest
 {
-    public string Kind { get; set; } = "movie";
+    public string Kind { get; set; } = Kinds.Movie;
     public string Title { get; set; } = string.Empty;
+
+    /// <summary>Artist for music, author for books. Optional.</summary>
+    public string? Artist { get; set; }
     public int? Year { get; set; }
     public int? Season { get; set; }
     public int? Episode { get; set; }
 
-    [System.Text.Json.Serialization.JsonIgnore] public bool IsSeries => Kind == "series";
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsSeries => Kind == Kinds.Series;
 
     public string ToQuery()
     {
         var t = ReleaseParser.Normalize(Title);
+        if (Kind is Kinds.Music or Kinds.Book) return string.IsNullOrWhiteSpace(Artist) ? t : $"{ReleaseParser.Normalize(Artist)} {t}";
         if (!IsSeries) return Year is null ? t : $"{t} {Year}";
         if (Season is null) return t;
         return Episode is null ? $"{t} S{Season:00}" : $"{t} S{Season:00}E{Episode:00}";

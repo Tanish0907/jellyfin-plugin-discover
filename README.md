@@ -1,10 +1,19 @@
 # Discover for Jellyfin
 
-Search for a movie or show inside Jellyfin, see its artwork, details and cast, pick a release found by Jackett,
-and either **stream it straight away** or just download it with qBittorrent. Finished downloads are linked into your Movies or Shows folder under a name that
-Jellyfin identifies exactly, e.g. `Coco (2017) [tmdbid-354912]`, so artwork and metadata come out right.
+Search for a **movie, show, album or book** inside Jellyfin, pick a release found by Jackett, and either
+**stream it straight away** or download it with qBittorrent. Finished downloads are linked into your library under
+names Jellyfin identifies exactly, e.g. `Coco (2017) [tmdbid-354912]`, so artwork and metadata come out right.
 
 You need Jellyfin 12.4, [Jackett](https://github.com/Jackett/Jackett) and qBittorrent. Only Jellyfin administrators can use Discover.
+
+## What it does
+
+- **Movies and shows:** search TMDb, see artwork, details and cast, then pick a release. Season packs and single episodes both work.
+- **Music:** albums are found on MusicBrainz, or type `Artist - Album` to search releases directly. FLAC, MP3 and so on are tagged.
+- **Books:** type a title, or `Author - Title`. Ebooks (EPUB, PDF, MOBI, AZW3, comics) and audiobooks are supported.
+- **Streaming:** watch films and episodes while they download, with fast start and seeking (see [Streaming](#streaming)).
+- **GPU compression (optional):** re-encodes finished H.264 and remux videos to HEVC on the graphics card, usually 40–60% smaller.
+- **Faster downloads:** keep unfinished downloads on an SSD, and qBittorrent moves them to your library drive when they finish.
 
 ## Install
 
@@ -19,7 +28,7 @@ You need Jellyfin 12.4, [Jackett](https://github.com/Jackett/Jackett) and qBitto
 New versions then show up in Jellyfin like any other plugin update.
 
 **By hand instead:** download the zip from [Releases](https://github.com/Tanish0907/jellyfin-plugin-discover/releases),
-unpack it into `<jellyfin data>/plugins/Discover/` and restart Jellyfin.
+unpack all of its files into `<jellyfin data>/plugins/Discover/` and restart Jellyfin.
 
 ## Set up
 
@@ -29,35 +38,85 @@ Open **Dashboard > Discover** and click the gear icon.
 | --- | --- |
 | Jackett address and API key | The key is at the top right of Jackett's page |
 | qBittorrent address and sign-in | Your Web UI username and password |
-| Folders | Where downloads, movies and shows are, as Jellyfin sees them |
+| Folders | Downloads, Movies, Shows, Music and Books, as Jellyfin sees them |
+| Unfinished downloads folder *(optional)* | A folder on an SSD, as qBittorrent and as Jellyfin see it |
+| Streaming | The built-in engine switch and its port (default 6882) |
+| GPU compression *(optional)* | Encoder (NVIDIA, Intel, AMD or CPU) and quality (26 suits most films) |
 
 Click **Save and test**. Each line should get a green tick.
 
 The default addresses, `http://jackett:9117` and `http://qbittorrent:8080`, work when all three run in the same
 Docker network. The API key and password are stored as plain text in the plugin's settings file.
 
+### Example Docker setup
+
+```yaml
+services:
+  jellyfin:
+    image: lscr.io/linuxserver/jellyfin:latest
+    ports: ["8096:8096", "6882:6882", "6882:6882/udp"]   # 6882: Discover's streaming engine
+    devices: ["/dev/dri:/dev/dri"]                        # GPU transcoding and compression (Intel/AMD); NVIDIA: nvidia.com/gpu=all
+    volumes:
+      - ./jellyfin/config:/config
+      - /path/to/media:/media                             # Movies, Shows, Music, Books, Downloads
+      - /path/on/ssd/incomplete:/incomplete               # unfinished downloads
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    ports: ["8080:8080", "6881:6881", "6881:6881/udp"]
+    volumes:
+      - ./qbittorrent/config:/config                      # keep this on an SSD too
+      - /path/to/media/Downloads:/downloads
+      - /path/on/ssd/incomplete:/incomplete
+  jackett:
+    image: lscr.io/linuxserver/jackett:latest
+    ports: ["9117:9117"]
+    volumes: ["./jackett/config:/config"]
+```
+
+With this layout, set the unfinished downloads folder to `/incomplete` in both fields, and turn on
+**Keep incomplete torrents in** `/incomplete` in qBittorrent's settings.
+
 ## Streaming
 
-Click **Stream** on a release, or **Watch** on something that is already downloading. qBittorrent fetches the video in
-order, and it opens in Jellyfin's normal player once the start has arrived. The download carries on in the background
-and is added to your library when it finishes.
+Click **Stream** on a release, or **Watch** on something that is already downloading in qBittorrent.
+
+**Built-in engine (default).** Discover runs its own torrent engine ([MonoTorrent](https://github.com/alanmcgovern/monotorrent))
+inside Jellyfin. It fetches the pieces right where you are watching, so the video starts after a few megabytes and
+seeking jumps straight to the new position. Files are written to `discover-stream` inside the unfinished downloads
+folder. Once a stream is fully downloaded and nobody has watched it for two minutes, it is handed to qBittorrent, which
+checks the files, keeps seeding, moves them to Downloads and lets Discover add them to the library.
+
+**Through qBittorrent.** Turn off *Stream with the built-in torrent engine* to stream the older way: qBittorrent
+downloads the video in order and it plays once the start has arrived. Jumping ahead waits for the download to get there.
 
 - **Speed:** the download has to be at least as fast as the video plays. Discover tells you when it isn't.
-- **Jumping ahead:** you can, but the player waits until the download reaches that point.
-- **Season packs:** pick an episode first. It is downloaded before the others, which follow once it is complete.
-  Changing episode half-way works, but loads less smoothly.
+- **Connections:** the built-in engine uses TCP only (no µTP). On networks that block incoming connections it may reach
+  fewer peers than qBittorrent. Publish its port from the container, and switch it off if streams start slowly.
+- **Season packs:** pick an episode first. It is downloaded before the others.
 - **Subtitles:** text subtitles inside the video are only available after the download finishes.
 - **Server load:** the server always repackages the stream, and converts it if your device can't play the format.
+  Hardware transcoding (NVENC, Quick Sync, VA-API) in Jellyfin's playback settings makes this cheap.
 - **Other apps:** running streams also show up for administrators as a channel called "Discover streams".
 
-Some private trackers don't allow downloading in order, so check their rules first.
+Some private trackers don't allow downloading in order or streaming clients, so check their rules first.
+
+## GPU compression
+
+When on, each finished film or episode that isn't already HEVC or AV1 (and every remux) is re-encoded with ffmpeg on
+the graphics card, one at a time. The new file replaces the library copy only if it is at least 10% smaller. The
+original download is never touched so it keeps seeding, which means the space is only freed once you remove the
+torrent from qBittorrent. Progress shows in **Downloads**.
 
 ## Good to know
 
 - Linking needs downloads and libraries on the same drive. Files are not copied, moved or deleted.
 - Packs with several films, and episodes whose numbers can't be read, stay in Downloads and are marked for attention.
+- Music goes to `Music/Artist/Album (Year)/`, books to `Books/Author/Title/`.
+- **TMDb blocked?** Some networks reset connections to `api.themoviedb.org`. Discover then searches `api.tmdb.org`
+  instead. For library metadata, point `api.themoviedb.org` at one of `api.tmdb.org`'s addresses with Docker's `extra_hosts`.
 
 ## Build and release
 
-- `./build.sh` builds `dist/Jellyfin.Plugin.Discover.dll` using Docker.
-- Pushing a tag such as `v1.0.1` builds that version, publishes it and adds it to the catalog.
+- `./build.sh` builds the plugin into `dist/` using Docker: `Jellyfin.Plugin.Discover.dll` plus the MonoTorrent
+  libraries it ships with. Copy all of them into the plugin folder.
+- Pushing a tag such as `v1.3.1` builds that version, publishes a release zip and adds it to the catalog.

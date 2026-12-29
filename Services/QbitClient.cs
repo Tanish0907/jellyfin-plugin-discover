@@ -79,7 +79,8 @@ public sealed class QbitClient : IDisposable
 
     public async Task<string> Version(CancellationToken ct) => (await Send(() => new(HttpMethod.Get, "api/v2/app/version"), ct).ConfigureAwait(false)).Text;
 
-    public async Task Add(string? magnet, byte[]? file, string tag, bool hold, CancellationToken ct)
+    /// <param name="downloadPath">Where the files already are (or should be fetched to) before they move to the download folder.</param>
+    public async Task Add(string? magnet, byte[]? file, string tag, bool hold, CancellationToken ct, string? downloadPath = null)
     {
         var (code, text) = await Send(() =>
         {
@@ -96,6 +97,7 @@ public sealed class QbitClient : IDisposable
             form.Add(new StringContent(tag), "tags");
             form.Add(new StringContent(Config.QbitDownloadPath), "savepath");
             form.Add(new StringContent("false"), "autoTMM");
+            if (downloadPath is not null) { form.Add(new StringContent("true"), "useDownloadPath"); form.Add(new StringContent(downloadPath), "downloadPath"); }
             // Streams wait once their file list is known: qBittorrent only downloads in order if that is set up before any data arrives.
             if (hold) form.Add(new StringContent("MetadataReceived"), "stopCondition");
             return new HttpRequestMessage(HttpMethod.Post, "api/v2/torrents/add") { Content = form };

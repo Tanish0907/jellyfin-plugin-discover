@@ -16,6 +16,21 @@
   <div class="inputContainer"><input is="emby-input" type="text" id="LocalDownloadPath" label="The same folder, as Jellyfin sees it" required></div>
   <div class="inputContainer"><input is="emby-input" type="text" id="MoviesPath" label="Movies library folder" required></div>
   <div class="inputContainer"><input is="emby-input" type="text" id="ShowsPath" label="Shows library folder" required></div>
+  <div class="inputContainer"><input is="emby-input" type="text" id="MusicPath" label="Music library folder" required></div>
+  <div class="inputContainer"><input is="emby-input" type="text" id="BooksPath" label="Books library folder" required></div>
+  <h2>Faster downloads</h2>
+  <div class="fieldDescription" style="margin-bottom:1em">Torrents write many small pieces in random order, which is slow on a hard drive. Point these at a folder on an SSD and qBittorrent keeps unfinished downloads there, then moves them to the download folder when they finish. Leave both empty to keep everything in the download folder.</div>
+  <div class="inputContainer"><input is="emby-input" type="text" id="QbitIncompletePath" label="Unfinished downloads folder, as qBittorrent sees it"></div>
+  <div class="inputContainer"><input is="emby-input" type="text" id="LocalIncompletePath" label="The same folder, as Jellyfin sees it"></div>
+  <h2>Streaming</h2>
+  <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="StreamEngine"><span>Stream with the built-in torrent engine</span></label>
+  <div class="fieldDescription checkboxFieldDescription">Fetches the pieces right where you are watching, so videos start after a few megabytes and seeking jumps straight there. Finished streams are handed to qBittorrent to seed and add to the library. Turn off to stream through qBittorrent instead.</div>
+  <div class="inputContainer"><input is="emby-input" type="number" id="StreamPort" label="Engine port (TCP and UDP)" min="1024" max="65535"><div class="fieldDescription">Publish this port from the Jellyfin container (and your router, if you can) so more peers can connect. Takes effect after a Jellyfin restart.</div></div>
+  <h2>GPU compression</h2>
+  <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="CompressVideos"><span>Compress finished films and episodes on the graphics card</span></label>
+  <div class="fieldDescription checkboxFieldDescription">Re-encodes H.264 and remux releases to HEVC, usually 40–60% smaller. The library copy is replaced; the original download is left alone so it keeps seeding, so space is only freed once you remove it from qBittorrent.</div>
+  <div class="selectContainer"><select is="emby-select" id="CompressEncoder" label="Encoder"><option value="hevc_nvenc">NVIDIA (NVENC)</option><option value="hevc_qsv">Intel (Quick Sync)</option><option value="hevc_vaapi">AMD or Intel (VA-API)</option><option value="libx265">Processor (slow)</option></select></div>
+  <div class="inputContainer"><input is="emby-input" type="number" id="CompressQuality" label="Quality (15–40, lower is better and bigger)" min="15" max="40"><div class="fieldDescription">26 looks the same as the original for most films.</div></div>
   <div id="dscTest" role="status" style="line-height:1.8;margin:1em 0"></div>
   <button is="emby-button" type="submit" class="raised button-submit block"><span>Save and test</span></button>
   <a is="emby-linkbutton" class="raised block" href="#/configurationpage?name=Discover" style="text-align:center">Open Discover</a>

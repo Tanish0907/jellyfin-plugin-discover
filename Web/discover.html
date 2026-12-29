@@ -26,6 +26,8 @@
 .dsc-card{background:none;border:0;padding:0;text-align:left;display:block;width:100%}
 .dsc-art{position:relative;display:block;aspect-ratio:2/3;border-radius:.6em;overflow:hidden;background:linear-gradient(160deg,#2a2f36,#17191d);box-shadow:0 6px 20px rgba(0,0,0,.35);transition:transform .18s}
 .dsc-card:hover .dsc-art{transform:translateY(-4px)}
+.dsc-art.sq{aspect-ratio:1}
+.dsc-art .none.direct{gap:.4em;align-content:center;color:#fff}
 .dsc-art img{width:100%;height:100%;object-fit:cover;display:block}
 .dsc-art .none{position:absolute;inset:0;display:grid;place-items:center;padding:1em;text-align:center;color:var(--mute)}
 .dsc-have{position:absolute;left:.5em;bottom:.5em;background:rgba(0,0,0,.78);border-radius:.4em;padding:.25em .55em;font-size:.8em;display:flex;gap:.3em;align-items:center}
@@ -83,8 +85,8 @@
   <div class="dsc-back" id="dscBack"></div>
   <div class="dsc"><div class="dsc-main">
     <form class="dsc-top" id="dscForm" role="search">
-      <label class="dsc-search"><span class="material-icons search" aria-hidden="true"></span><input id="dscQuery" type="search" autocomplete="off" placeholder="Search for a movie or show" aria-label="Search for a movie or show"><button class="dsc-btn bare" type="submit" aria-label="Search"><span class="material-icons arrow_forward" aria-hidden="true"></span></button></label>
-      <div class="dsc-seg" role="group" aria-label="What to search for"><button type="button" data-kind="movie" aria-pressed="true">Movies</button><button type="button" data-kind="series" aria-pressed="false">Shows</button></div>
+      <label class="dsc-search"><span class="material-icons search" aria-hidden="true"></span><input id="dscQuery" type="search" autocomplete="off" placeholder="Search for a movie, show, album or book" aria-label="Search for a movie, show, album or book"><button class="dsc-btn bare" type="submit" aria-label="Search"><span class="material-icons arrow_forward" aria-hidden="true"></span></button></label>
+      <div class="dsc-seg" role="group" aria-label="What to search for"><button type="button" data-kind="movie" aria-pressed="true">Movies</button><button type="button" data-kind="series" aria-pressed="false">Shows</button><button type="button" data-kind="music" aria-pressed="false">Music</button><button type="button" data-kind="book" aria-pressed="false">Books</button></div>
       <button type="button" class="dsc-btn" id="dscDownloads"><span class="material-icons download" aria-hidden="true"></span>Downloads<span class="dsc-count" id="dscCount" hidden></span></button>
       <a class="dsc-btn bare" href="#/configurationpage?name=DiscoverSettings" aria-label="Discover settings" title="Discover settings"><span class="material-icons settings" aria-hidden="true"></span></a>
     </form>

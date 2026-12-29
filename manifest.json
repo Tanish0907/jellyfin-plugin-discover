@@ -2,8 +2,8 @@
   {
     "guid": "5b0c7d0e-7a43-4f0c-9a52-3f6f0d1c8e27",
     "name": "Discover",
-    "overview": "Search Jackett and send downloads to qBittorrent",
-    "description": "Search for a movie or show inside Jellyfin, see its artwork, details and cast, pick a release found by Jackett and send it to qBittorrent. Finished downloads are linked into your library.",
+    "overview": "Find movies, shows, music and books, stream or download them",
+    "description": "Search for a movie, show, album or book inside Jellyfin, pick a release found by Jackett, and stream it straight away with the built-in torrent engine or download it with qBittorrent. Finished downloads are linked into your library, and can be compressed on the GPU.",
     "owner": "Tanish0907",
     "category": "General",
     "versions": [

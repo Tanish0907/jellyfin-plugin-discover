@@ -12,8 +12,14 @@ if not re.fullmatch(r"\d+\.\d+\.\d+", version):
 root = pathlib.Path(__file__).resolve().parent
 name = f"discover_{version}.zip"
 target = root / "dist" / name
+# The plugin plus the torrent engine it ships with. Jellyfin itself provides everything else in dist/.
+SHIPPED = re.compile(r"(Jellyfin\.Plugin\.Discover|MonoTorrent(\.\w+)?|ReusableTasks|Mono\.Nat)\.dll")
+dlls = sorted(p for p in (root / "dist").glob("*.dll") if SHIPPED.fullmatch(p.name))
+if not any(p.name == "MonoTorrent.Client.dll" for p in dlls):
+    sys.exit("MonoTorrent is missing from dist/; the built-in streaming engine would not load.")
 with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
-    z.write(root / "dist" / "Jellyfin.Plugin.Discover.dll", "Jellyfin.Plugin.Discover.dll")
+    for p in dlls:
+        z.write(p, p.name)
 
 abi = re.search(r'Jellyfin\.Controller" Version="([\d.]+)"', (root / "Jellyfin.Plugin.Discover.csproj").read_text())[1]
 path = root / "manifest.json"

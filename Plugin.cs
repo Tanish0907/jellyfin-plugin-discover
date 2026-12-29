@@ -25,8 +25,31 @@ public class PluginConfiguration : BasePluginConfiguration
     public string LocalDownloadPath { get; set; } = "/media/Downloads";
     public string MoviesPath { get; set; } = "/media/Movies";
     public string ShowsPath { get; set; } = "/media/Shows";
+    public string MusicPath { get; set; } = "/media/Music";
+    public string BooksPath { get; set; } = "/media/Books";
+
+    /// <summary>Optional folder for unfinished downloads (ideally on a fast SSD), as qBittorrent sees it. Empty when not used.</summary>
+    public string QbitIncompletePath { get; set; } = string.Empty;
+
+    /// <summary>The same unfinished-downloads folder, as Jellyfin sees it.</summary>
+    public string LocalIncompletePath { get; set; } = string.Empty;
     public bool AutoImport { get; set; } = true;
     public int IndexerTimeoutSeconds { get; set; } = 40;
+
+    /// <summary>Re-encode finished films and episodes to HEVC on the GPU, to save space in the library.</summary>
+    public bool CompressVideos { get; set; }
+
+    /// <summary>ffmpeg video encoder: hevc_nvenc (NVIDIA), hevc_qsv (Intel), hevc_vaapi (AMD/Intel) or libx265 (CPU).</summary>
+    public string CompressEncoder { get; set; } = "hevc_nvenc";
+
+    /// <summary>Constant quality, lower is better and bigger. 24–28 suits most films.</summary>
+    public int CompressQuality { get; set; } = 26;
+
+    /// <summary>Stream with the built-in torrent engine (fast start and seeking). Off sends streams to qBittorrent as before.</summary>
+    public bool StreamEngine { get; set; } = true;
+
+    /// <summary>Port the built-in engine listens on for peers (TCP and UDP). Publish it from the container for faster streams.</summary>
+    public int StreamPort { get; set; } = 6882;
 }
 
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
@@ -37,7 +60,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public override string Name => "Discover";
 
-    public override string Description => "Search for movies and shows, pick a release from Jackett and send it to qBittorrent.";
+    public override string Description => "Search for movies, shows, music and books, pick a release from Jackett and send it to qBittorrent.";
 
     public override Guid Id => Guid.Parse("5b0c7d0e-7a43-4f0c-9a52-3f6f0d1c8e27");
 
@@ -64,7 +87,11 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         services.AddSingleton<DownloadStore>();
         services.AddSingleton<Importer>();
         services.AddSingleton<Streamer>();
+        services.AddSingleton<TorrentEngine>();
+        services.AddSingleton<TmdbDirect>();
         services.AddSingleton<MediaBrowser.Controller.Channels.IChannel, StreamChannel>();
         services.AddHostedService<ImportWorker>();
+        services.AddSingleton<Compressor>();
+        services.AddHostedService(p => p.GetRequiredService<Compressor>());
     }
 }
