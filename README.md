@@ -96,7 +96,8 @@ Jellyfin has no official way to add home page rows, so the plugin adds a small s
 ## The Classic Red skin
 
 [`skin/classic-red.css`](skin/classic-red.css) gives Jellyfin a dark, streaming-service look: full-screen artwork on movie and
-show pages, a see-through top bar, and red buttons and progress bars. It goes well with For You's banner, and works without the plugins too.
+show pages, a see-through top bar with a short menu (Home, your libraries, My List), and red buttons and progress bars.
+My List is Jellyfin's Favorites. It goes well with For You's banner, and works without the plugins too.
 
 1. Open the file and copy all of it.
 2. In Jellyfin, open **Dashboard > Branding**, paste it into **Custom CSS** and save.

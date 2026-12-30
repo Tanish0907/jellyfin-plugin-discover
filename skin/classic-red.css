@@ -24,6 +24,22 @@ header .MuiButton-root{text-transform:none;font-weight:500;font-size:.98em;color
 header .MuiButton-root:hover{background:none!important;color:#fff!important}
 header .MuiButton-textPrimary,header .MuiButton-colorPrimary,header .MuiButton-textSizeLarge{color:#fff!important;font-weight:700}
 header .MuiButton-textSizeMedium .MuiButton-startIcon{display:none}
+/* Menu: logo, Home, Movies, Shows, ... My List. The server's name and Discover's stream list are left out. */
+header .MuiButton-textSizeMedium,header .MuiButton-textSizeLarge{position:relative;padding:.5em .8em!important;font-size:1rem!important;min-width:0!important}
+header a.MuiButton-textSizeLarge{font-size:0!important;font-weight:500;color:rgba(255,255,255,.76)!important;padding:8px 13px 8px 0!important}
+header a.MuiButton-textSizeLarge .MuiButton-startIcon{margin:0 22px 0 0!important}
+header a.MuiButton-textSizeLarge img{width:32px;height:32px;max-width:none!important;max-height:none!important}
+header a.MuiButton-textSizeLarge::after{content:"Home";font-size:1rem;line-height:1.75}
+header a.MuiButton-textSizeMedium[href$="/home?tab=1"]{order:9;font-size:0!important;padding:8px 13px!important}
+header a.MuiButton-textSizeMedium[href$="/home?tab=1"]::after{content:"My List";font-size:1rem;line-height:1.75}
+header a.MuiButton-textSizeMedium[href*="parentId=7b0a466b07843533481d5e036e92da9a"]{display:none!important}
+header .MuiButton-textSizeMedium::before,header a.MuiButton-textSizeLarge::before{content:"";position:absolute;left:13px;right:13px;bottom:2px;height:3px;border-radius:2px;background:var(--red);transform:scaleX(0);transition:transform .2s ease}
+header a.MuiButton-textSizeLarge::before{left:54px}
+header .MuiButton-textPrimary::before,body:has(#indexPage:not(.hide) #homeTab.is-active) header a.MuiButton-textSizeLarge::before{transform:none}
+header a.MuiButton-textSizeLarge:hover,body:has(#indexPage:not(.hide) #homeTab.is-active) header a.MuiButton-textSizeLarge{color:#fff!important}
+body:has(#indexPage:not(.hide) #homeTab.is-active) header a.MuiButton-textSizeLarge{font-weight:700}
+#favoritesTab.is-active:not(:has(.card))::before{content:"Your list is empty. Click the heart on a movie or show to add it.";display:block;padding:32vh 1.5em 0;text-align:center;font-size:1.15em;color:var(--mute);animation:cr-late .3s 1.5s both}
+@keyframes cr-late{from{opacity:0}to{opacity:1}}
 header .MuiAvatar-root{border-radius:.4em;background:var(--red)!important}
 
 /* ---- Rows ---- */
