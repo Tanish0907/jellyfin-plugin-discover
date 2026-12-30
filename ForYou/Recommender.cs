@@ -38,9 +38,9 @@ public class Recommender(ILibraryManager library, IUserDataManager userData, Hid
             .Where(i => i.GetProviderId(MetadataProvider.Tmdb) is { Length: > 0 })
             .GroupBy(i => Key(i is Series ? "series" : "movie", i.GetProviderId(MetadataProvider.Tmdb)!)).ToDictionary(g => g.Key, g => g.First());
         var seeds = Seeds(user, owned);
-        var lookups = seeds.Select(s => tmdb.Similar(s.Kind, s.TmdbId, ct)).ToList();
-        var trendingLookup = canGet ? tmdb.Trending(ct) : Task.FromResult<List<Title>?>([]);
-        await Task.WhenAll(lookups.Append(trendingLookup)).ConfigureAwait(false);
+        var lookups = seeds.Select(s => tmdb.Similar(s.Kind, s.TmdbId)).ToList();
+        var trendingLookup = canGet ? tmdb.Trending() : Task.FromResult<List<Title>?>([]);
+        await Task.WhenAll(lookups.Append(trendingLookup)).WaitAsync(ct).ConfigureAwait(false);
         var found = lookups.Select(l => l.Result).ToList();
         var trending = trendingLookup.Result;
 

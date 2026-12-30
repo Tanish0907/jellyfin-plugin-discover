@@ -3,7 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Jellyfin.Plugin.ForYou</RootNamespace>
     <AssemblyName>Jellyfin.Plugin.ForYou</AssemblyName>
-    <Version>1.1.0.0</Version>
+    <Version>1.1.1.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>

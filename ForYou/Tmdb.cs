@@ -19,13 +19,31 @@ public sealed class Tmdb(IServerConfigurationManager config, ILogger<Tmdb> log) 
 
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(12) };
     private readonly ConcurrentDictionary<string, (DateTime Until, List<Title> List)> _cache = new();
+    private readonly ConcurrentDictionary<string, Lazy<Task<List<Title>?>>> _running = new();
     private readonly SemaphoreSlim _gate = new(6);
 
     public void Dispose() { _http.Dispose(); _gate.Dispose(); }
 
-    public Task<List<Title>?> Similar(string kind, string id, CancellationToken ct) => Get($"{(kind == "series" ? "tv" : "movie")}/{Uri.EscapeDataString(id)}/recommendations", kind, ct);
+    public Task<List<Title>?> Similar(string kind, string id) => Soon($"{(kind == "series" ? "tv" : "movie")}/{Uri.EscapeDataString(id)}/recommendations", kind);
 
-    public Task<List<Title>?> Trending(CancellationToken ct) => Get("trending/all/week", null, ct);
+    public Task<List<Title>?> Trending() => Soon("trending/all/week", null);
+
+    /// <summary>
+    /// Waits a few seconds at most, so a slow connection doesn't hold up the home page.
+    /// The lookup carries on after that, and its answer is there for the next refresh.
+    /// </summary>
+    private async Task<List<Title>?> Soon(string path, string? kind)
+    {
+        var lookup = _running.GetOrAdd(path, p => new Lazy<Task<List<Title>?>>(() => Run(p))).Value;
+        if (await Task.WhenAny(lookup, Task.Delay(TimeSpan.FromSeconds(3))).ConfigureAwait(false) == lookup) return await lookup.ConfigureAwait(false);
+        return _cache.TryGetValue(path, out var old) ? old.List : null;
+
+        async Task<List<Title>?> Run(string p)
+        {
+            try { return await Get(p, kind, CancellationToken.None).ConfigureAwait(false); }
+            finally { _running.TryRemove(p, out _); }
+        }
+    }
 
     /// <summary>Null when TMDb can't be reached and nothing is remembered.</summary>
     private async Task<List<Title>?> Get(string path, string? kind, CancellationToken ct)
