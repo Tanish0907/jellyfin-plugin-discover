@@ -80,17 +80,29 @@ With this layout, set the unfinished downloads folder to `/incomplete` in both f
 
 **For You** is a second plugin in the same catalog. Install it next to Discover and restart Jellyfin.
 
+- **Featured banner:** a large banner rotates between new suggestions and titles you own, with artwork, logo and a play button.
 - **Rows on the home page:** *Recommended for you*, *Because you watched …*, *In your library, not watched yet* and *Trending this week*.
 - **Based on you:** favorites and recent viewing count most. Until there is enough of that, it uses what is in your library.
-- **Discover without the dashboard:** click a title, or the search box above the rows, and Discover opens on top of the home page.
+- **Discover without the dashboard:** click a title, or **Discover** in the top bar, and it opens on top of the page you are on.
 - **New on every refresh:** reload the page for a different mix. What you just saw is held back.
 - **Not interested:** the × on a poster hides that title for you.
-- **Who sees what:** suggestions to download are for administrators, like Discover itself. Everyone else gets the row from the library.
+- **Who sees what:** suggestions to download are for administrators, like Discover itself. Everyone else gets a banner and a row from the library.
 
 It shows in browsers and in apps that use Jellyfin's web page. Apps with their own home screen, such as Android TV, don't show it.
 To find suggestions, the TMDb ids of some of your titles are sent to [TMDb](https://www.themoviedb.org), without anything about who you are.
 
 Jellyfin has no official way to add home page rows, so the plugin adds a small script to the page as it is sent. No Jellyfin files are changed.
+
+## The Classic Red skin
+
+[`skin/classic-red.css`](skin/classic-red.css) gives Jellyfin a dark, streaming-service look: full-screen artwork on movie and
+show pages, a see-through top bar, and red buttons and progress bars. It goes well with For You's banner, and works without the plugins too.
+
+1. Open the file and copy all of it.
+2. In Jellyfin, open **Dashboard > Branding**, paste it into **Custom CSS** and save.
+3. Reload the page twice. Jellyfin shows its saved copy of the styling first.
+
+To remove it, clear that box. The dashboard keeps Jellyfin's own look, and so do apps with their own design, such as Android TV.
 
 ## Streaming
 

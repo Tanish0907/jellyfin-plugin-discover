@@ -1,0 +1,121 @@
+/* Classic Red 2: a cinema-style skin for Jellyfin 12. Dashboard > Branding > Custom CSS. Clear that box to remove it. */
+:root{
+  --red:#e50914;--bg:#111113;--panel:#1c1c1f;--line:rgba(255,255,255,.1);--soft:rgba(255,255,255,.08);--mute:rgba(255,255,255,.64);
+  --jf-palette-primary-main:var(--red)!important;--jf-palette-primary-mainChannel:229 9 20!important;--jf-palette-primary-dark:#b20710!important;--jf-palette-primary-light:#ff5a62!important;--jf-palette-primary-contrastText:#fff!important;
+  --jf-palette-secondary-main:var(--red)!important;--jf-palette-secondary-mainChannel:229 9 20!important;--jf-palette-secondary-contrastText:#fff!important;
+  --jf-palette-background-default:var(--bg)!important;--jf-palette-background-defaultChannel:17 17 19!important;--jf-palette-background-paper:var(--panel)!important;--jf-palette-background-paperChannel:28 28 31!important;
+  --jf-palette-text-primary:#fff!important;--jf-palette-text-secondary:rgba(255,255,255,.76)!important;
+  --jf-palette-AppBar-defaultBg:var(--bg)!important;--jf-palette-AppBar-transparentBg:transparent!important;--jf-palette-divider:var(--line)!important;
+  --jf-card-borderRadius:.4em!important;
+}
+html,body,button,input,select,textarea,.MuiButton-root,.MuiTypography-root,.MuiMenuItem-root{font-family:"Google Sans","Roboto","Segoe UI","Noto Sans","Noto Sans JP","Noto Sans KR","Noto Sans SC","Noto Sans TC","Noto Sans HK",sans-serif!important}
+*{scrollbar-color:#46464b transparent}
+::selection{background:var(--red);color:#fff}
+
+/* ---- Top bar: clear at the top of a page, solid once you scroll ---- */
+header.MuiAppBar-root,.skinHeader{background-image:linear-gradient(rgba(0,0,0,.72),transparent)!important;box-shadow:none!important}
+@supports not (animation-timeline:scroll()){header.MuiAppBar-root{background-color:var(--bg)!important}}
+@supports(animation-timeline:scroll()){
+  @keyframes cr-bar{from{background-color:rgba(17,17,19,0)}to{background-color:rgba(17,17,19,.97)}}
+  header.MuiAppBar-root{animation:cr-bar linear both;animation-timeline:scroll(root);animation-range:0 110px}
+}
+header .MuiToolbar-root{min-height:4em}
+header .MuiButton-root{text-transform:none;font-weight:500;font-size:.98em;color:rgba(255,255,255,.76)!important;transition:color .15s}
+header .MuiButton-root:hover{background:none!important;color:#fff!important}
+header .MuiButton-textPrimary,header .MuiButton-colorPrimary,header .MuiButton-textSizeLarge{color:#fff!important;font-weight:700}
+header .MuiButton-textSizeMedium .MuiButton-startIcon{display:none}
+header .MuiAvatar-root{border-radius:.4em;background:var(--red)!important}
+
+/* ---- Rows ---- */
+.sectionTitle,.fy .sectionTitle{color:#fff!important;font-weight:700!important;font-size:1.3em!important;letter-spacing:-.005em}
+.sectionTitleTextButton:hover .sectionTitle{color:#fff!important}
+.homeSectionsContainer .verticalSection,.fy-row{margin-bottom:2em!important}
+.cardText{text-align:left!important;padding-left:.1em!important}
+.cardText-first{font-weight:600;color:#fff}
+.cardText-secondary,.cardText:not(.cardText-first){color:var(--mute);font-size:.88em}
+.cardOverlayContainer{background:linear-gradient(transparent 40%,rgba(0,0,0,.88))!important}
+.cardOverlayFab-primary{background:rgba(0,0,0,.55)!important;border:2px solid #fff;color:#fff!important}
+.cardOverlayFab-primary:hover{background:#fff!important;color:#111!important;transform:none!important}
+.defaultCardBackground{background:linear-gradient(150deg,#2c2c31,#19191c)!important;color:#fff!important}
+.defaultCardBackground .cardDefaultText,.defaultCardBackground .cardImageIcon{color:rgba(255,255,255,.88)!important}
+/* The ring sits inside the poster: rows and pages cut off anything that sticks out */
+.cardScalable,.fy-art{position:relative}
+.cardScalable::after,.fy-art::after{content:"";position:absolute;inset:0;z-index:3;border-radius:.4em;pointer-events:none;box-shadow:inset 0 0 0 3px #fff;opacity:0;transition:opacity .15s}
+@media(hover:hover) and (pointer:fine){
+  .layout-desktop .card:hover .cardScalable::after,.fy-card:hover .fy-art::after{opacity:1}
+  .fy-card:hover img{transform:none!important}
+}
+.fy-list{padding-top:.7em!important;margin-top:-.4em!important}
+
+/* Libraries: small tiles, so films come first */
+@media(min-width:48em){
+  .homeSectionsContainer .card[data-type=CollectionFolder],.homeSectionsContainer .card[data-type=Channel],.homeSectionsContainer .card[data-type=UserView]{width:clamp(11em,15vw,16em)!important}
+}
+.homeSectionsContainer .card[data-type=CollectionFolder] .cardImageIcon,.homeSectionsContainer .card[data-type=UserView] .cardImageIcon{font-size:3em!important}
+.homeSectionsContainer .card[data-type=Channel] .cardDefaultText{font-size:1.15em!important}
+
+.itemProgressBarForeground{background:var(--red)!important}
+.itemProgressBar{background:rgba(255,255,255,.28)!important;height:4px!important}
+.countIndicator{background:var(--red)!important;color:#fff!important;border-radius:.3em!important;font-weight:700}
+.playedIndicator{background:rgba(0,0,0,.72)!important;color:#fff!important}
+
+/* ---- Movie and show pages ---- */
+.backgroundContainer.withBackdrop{opacity:1!important;background:linear-gradient(90deg,rgba(17,17,19,.94),rgba(17,17,19,.62) 42%,rgba(17,17,19,.12) 78%),linear-gradient(transparent 38%,rgba(17,17,19,.88) 78%,var(--bg))!important}
+.layout-desktop .itemBackdrop,.layout-tv .itemBackdrop{background-image:none!important}
+.layout-desktop .detailPageWrapperContainer,.layout-tv .detailPageWrapperContainer,.layout-desktop .detailRibbon,.layout-tv .detailRibbon{background:none!important}
+.mainDetailButtons .btnPlay{background:#fff!important;color:#111!important;border-radius:.35em!important;padding:.55em 1.6em .55em 1.1em!important;margin-right:.6em!important}
+.mainDetailButtons .btnPlay:hover{background:rgba(255,255,255,.8)!important;color:#111!important}
+.mainDetailButtons .btnPlay .detailButton-icon{color:#111!important}
+.mainDetailButtons .btnPlay::after{content:attr(title);font-weight:700;font-size:1.08em;margin-left:.35em;white-space:nowrap}
+.mainDetailButtons .btnPlay,.mainDetailButtons .btnPlay .detailButton-content{display:inline-flex;flex-direction:row;align-items:center}
+.mainDetailButtons .btnPlay.hide{display:none!important}
+.itemMiscInfo{color:rgba(255,255,255,.88)}
+.mediaInfoOfficialRating{border:1px solid rgba(255,255,255,.5)!important;border-radius:.2em!important}
+.tagline{font-style:italic;color:var(--mute)}
+/* With artwork behind the page: title on the left, no second poster */
+@media(min-width:62.5em){
+  .layout-desktop:has(.backgroundContainer.withBackdrop) #itemDetailPage:not(.hide){
+    .detailImageContainer{display:none!important}
+    .itemBackdrop{height:36vh!important}
+    .detailLogo{position:absolute!important;left:3.3%!important;right:auto!important;top:calc(14vh + 1em)!important;width:min(30em,40vw)!important;height:22vh!important;margin:0!important;background-position:left bottom!important;background-size:contain!important;filter:drop-shadow(0 2px 14px rgba(0,0,0,.55))}
+    .detailPagePrimaryContainer{display:block!important;position:static!important;margin:0!important;padding:0!important}
+    .detailRibbon{display:block!important;height:auto!important;margin:0!important;padding:2em 3.3% 0!important}
+    .infoWrapper{padding:0!important;margin:0!important;max-width:min(46em,60vw)}
+    .mainDetailButtons{margin:1.2em 0 0!important;padding:0!important;justify-content:flex-start!important}
+    .detailPagePrimaryContent{padding:0 0 0 3.3%!important;margin:1.4em 0 0!important;max-width:min(46em,60vw);width:auto!important}
+    .detailPageSecondaryContainer{margin-top:1em}
+    .itemName,.parentName{font-size:clamp(2em,3.6vw,3.2em)!important;font-weight:800!important;letter-spacing:-.02em;line-height:1.08!important}
+    .parentName~.itemName,h3.itemName{font-size:1.5em!important;font-weight:600!important;letter-spacing:0}
+  }
+  /* The logo already says the title; keep the words for screen readers */
+  .layout-desktop:has(.backgroundContainer.withBackdrop) #itemDetailPage:has(.detailLogo:not(.hide)) h1{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+
+/* ---- Buttons, fields, menus ---- */
+.raised,.button-submit,.MuiButton-contained{border-radius:.35em!important;font-weight:600!important;text-transform:none!important}
+.button-submit,.MuiButton-containedPrimary{background:var(--red)!important;color:#fff!important}
+.button-submit:hover,.button-submit:focus,.MuiButton-containedPrimary:hover{background:#c11119!important}
+.emby-input,.emby-textarea,.emby-select-withcolor{background:rgba(255,255,255,.09)!important;border:1px solid var(--line)!important;border-radius:.35em!important;color:#fff!important}
+.emby-select-withcolor option{background:var(--panel);color:#fff}
+.inputLabelFocused,.selectLabelFocused,.textareaLabelFocused{color:#fff!important}
+.emby-input:focus,.emby-textarea:focus,.emby-select-withcolor:focus{border-color:#fff!important}
+.dialog:not(.dialog-fullscreen),.actionSheet,.MuiMenu-paper,.MuiPopover-paper{background:var(--panel)!important;border:1px solid var(--line);border-radius:.6em!important;box-shadow:0 18px 50px rgba(0,0,0,.6)!important}
+.listItem:hover,.actionSheetMenuItem:hover{background:var(--soft)!important}
+.alphaPicker-fixed .alphaPickerButton{color:var(--mute)}
+.mdl-spinner__layer{border-color:var(--red)!important}
+
+/* ---- Sign in ---- */
+#loginPage{background:radial-gradient(90em 50em at 50% -18em,rgba(229,9,20,.34),transparent 70%)}
+#loginPage .manualLoginForm,#loginPage .loginDisclaimerContainer,#loginPage .readOnlyContent{max-width:26em!important;margin-left:auto!important;margin-right:auto!important}
+#loginPage h1,#loginPage h2{font-weight:800!important;color:#fff!important}
+
+/* ---- Discover and For You ---- */
+.dsc-btn,.dsc-search,.dsc-seg,.dsc-seg button{border-radius:.35em!important}
+.dsc-row.best{background:rgba(229,9,20,.12)!important;border-color:rgba(229,9,20,.55)!important}
+.dsc-chip[aria-pressed=true]{background:rgba(229,9,20,.22)!important}
+.dsc-best{color:#ff8a90!important}
+
+/* ---- Player ---- */
+.mdl-slider-background-lower{background:var(--red)!important}
+.mdl-slider::-webkit-slider-thumb{background:var(--red)!important}
+.mdl-slider::-moz-range-thumb{background:var(--red)!important}
