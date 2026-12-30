@@ -27,8 +27,8 @@ public class ForYouController(IUserManager users, Recommender recommender, Hidde
         if (users.GetUserById(UserId) is not { } user) return Forbid();
         // Discover itself is for administrators only.
         var canGet = User.IsInRole("Administrator");
-        var (rows, offline) = await recommender.For(user, canGet, ct).ConfigureAwait(false);
-        return Ok(new { CanDiscover = canGet, Offline = offline, Rows = rows });
+        var (featured, rows, offline) = await recommender.For(user, canGet, ct).ConfigureAwait(false);
+        return Ok(new { CanDiscover = canGet, Offline = offline, Featured = featured, Rows = rows });
     }
 
     [HttpPost("Hide")]

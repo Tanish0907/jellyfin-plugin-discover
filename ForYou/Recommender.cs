@@ -9,7 +9,7 @@ using MediaBrowser.Model.Entities;
 
 namespace Jellyfin.Plugin.ForYou;
 
-public record Card(string Kind, string TmdbId, string Name, int? Year, string? Overview, string? Poster, double Rating, string? LibraryId);
+public record Card(string Kind, string TmdbId, string Name, int? Year, string? Overview, string? Poster, double Rating, string? LibraryId, string? Backdrop = null, string? Logo = null);
 
 public record Row(string Id, string Name, List<Card> Items);
 
@@ -32,7 +32,7 @@ public class Recommender(ILibraryManager library, IUserDataManager userData, Hid
     /// <param name="user">Whose taste and library access to use.</param>
     /// <param name="canGet">Whether this person may use Discover. Without it only titles already in the library are suggested.</param>
     /// <param name="ct">Cancels the lookups.</param>
-    public async Task<(List<Row> Rows, bool Offline)> For(User user, bool canGet, CancellationToken ct)
+    public async Task<(List<Card> Featured, List<Row> Rows, bool Offline)> For(User user, bool canGet, CancellationToken ct)
     {
         var owned = library.GetItemList(new InternalItemsQuery(user) { IncludeItemTypes = [BaseItemKind.Movie, BaseItemKind.Series], Recursive = true, IsVirtualItem = false })
             .Where(i => i.GetProviderId(MetadataProvider.Tmdb) is { Length: > 0 })
@@ -69,7 +69,7 @@ public class Recommender(ILibraryManager library, IUserDataManager userData, Hid
             var items = titles.Where(t => !owned.ContainsKey(Key(t.Kind, t.TmdbId)) && !skip.Contains(Key(t.Kind, t.TmdbId)) && !used.Contains(Key(t.Kind, t.TmdbId))).Take(RowLength).ToList();
             if (items.Count < atLeast) return;
             used.UnionWith(items.Select(t => Key(t.Kind, t.TmdbId)));
-            rows.Add(new Row(id, name, items.Select(t => new Card(t.Kind, t.TmdbId, t.Name, t.Year, t.Overview, t.Poster, t.Rating, null)).ToList()));
+            rows.Add(new Row(id, name, items.Select(t => new Card(t.Kind, t.TmdbId, t.Name, t.Year, t.Overview, t.Poster, t.Rating, null, t.Backdrop)).ToList()));
         }
 
         if (canGet)
@@ -93,7 +93,18 @@ public class Recommender(ILibraryManager library, IUserDataManager userData, Hid
         if (ready.Count > 0) rows.Insert(Math.Min(1, rows.Count), new Row("library", "In your library, not watched yet", ready));
 
         _lastSeen[user.Id] = rows.SelectMany(r => r.Items.Take(8)).Select(c => Key(c.Kind, c.TmdbId)).ToHashSet();
-        return (rows, trending is null || (found.Count > 0 && found.All(f => f is null)));
+        // The banner: suggestions and titles already here take turns. Library pictures are addresses on this server.
+        var fresh = rows.Where(r => r.Id == "foryou").SelectMany(r => r.Items).Where(c => c.Backdrop is not null && c.Overview is not null).Take(3)
+            .Select(async c => c with { Logo = await tmdb.Logo(c.Kind, c.TmdbId).ConfigureAwait(false) }).ToList();
+        var own = ready.Select(c => (Card: c, Item: owned[Key(c.Kind, c.TmdbId)])).Where(x => x.Item.HasImage(ImageType.Backdrop, 0)).Take(canGet ? 2 : 5)
+            .Select(x => x.Card with
+            {
+                Overview = x.Item.Overview, Backdrop = $"Items/{x.Card.LibraryId}/Images/Backdrop/0?maxWidth=1920&quality=80",
+                Logo = x.Item.HasImage(ImageType.Logo, 0) ? $"Items/{x.Card.LibraryId}/Images/Logo?maxWidth=600&quality=90" : null
+            }).ToList();
+        var others = await Task.WhenAll(fresh).ConfigureAwait(false);
+        var featured = Enumerable.Range(0, Math.Max(others.Length, own.Count)).SelectMany(i => new[] { others.ElementAtOrDefault(i), own.ElementAtOrDefault(i) }).OfType<Card>().ToList();
+        return (featured, rows, trending is null || (found.Count > 0 && found.All(f => f is null)));
     }
 
     private bool Started(User user, BaseItem item) => item is Series
