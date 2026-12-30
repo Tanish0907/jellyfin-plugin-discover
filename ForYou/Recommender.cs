@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
@@ -17,9 +18,16 @@ public class Recommender(ILibraryManager library, IUserDataManager userData, Hid
 {
     private const int RowLength = 20;
 
+    // What each person saw at the start of their rows last time, so the next refresh leads with something else.
+    private readonly ConcurrentDictionary<Guid, HashSet<string>> _lastSeen = new();
+
     private sealed record Seed(string Kind, string TmdbId, string Name, double Weight, bool Watched);
 
     private static string Key(string kind, string id) => kind + ":" + id;
+
+    /// <summary>Random order in which a higher weight makes an early place more likely.</summary>
+    private static List<T> Draw<T>(IEnumerable<T> items, Func<T, double> weight) =>
+        items.Select(x => (Item: x, Place: Math.Log(1 - Random.Shared.NextDouble()) / Math.Max(weight(x), 1e-6))).OrderByDescending(x => x.Place).Select(x => x.Item).ToList();
 
     /// <param name="user">Whose taste and library access to use.</param>
     /// <param name="canGet">Whether this person may use Discover. Without it only titles already in the library are suggested.</param>
@@ -51,7 +59,10 @@ public class Recommender(ILibraryManager library, IUserDataManager userData, Hid
 
         var skip = hidden.Of(user.Id);
         var used = new HashSet<string>();
-        var ranked = scores.Values.OrderByDescending(x => x.Score).Select(x => x.Title).ToList();
+        var seen = _lastSeen.GetValueOrDefault(user.Id) ?? [];
+        double Fresh(string kind, string id) => seen.Contains(Key(kind, id)) ? 0.03 : 1;
+        // Squared, so strong suggestions still come up far more often than weak ones.
+        var ranked = Draw(scores.Values, x => x.Score * x.Score * Fresh(x.Title.Kind, x.Title.TmdbId)).Select(x => x.Title).ToList();
         var rows = new List<Row>();
         void Add(string id, string name, IEnumerable<Title> titles, int atLeast)
         {
@@ -68,19 +79,20 @@ public class Recommender(ILibraryManager library, IUserDataManager userData, Hid
             for (var s = 0; s < seeds.Count && shown < 3; s++)
             {
                 var before = rows.Count;
-                Add("like-" + Key(seeds[s].Kind, seeds[s].TmdbId), (seeds[s].Watched ? "Because you watched " : "More like ") + seeds[s].Name, found[s] ?? [], 5);
+                Add("like-" + Key(seeds[s].Kind, seeds[s].TmdbId), (seeds[s].Watched ? "Because you watched " : "More like ") + seeds[s].Name, Draw(found[s] ?? [], t => t.Quality * Fresh(t.Kind, t.TmdbId)), 5);
                 shown += rows.Count - before;
             }
 
-            Add("trending", "Trending this week", trending ?? [], 1);
+            Add("trending", "Trending this week", Draw(trending ?? [], t => t.Quality * Fresh(t.Kind, t.TmdbId)), 1);
         }
 
-        // Suggested titles first, then the best rated of the rest.
-        var ready = owned.Where(x => !skip.Contains(x.Key)).OrderByDescending(x => scores.TryGetValue(x.Key, out var s) ? s.Score : -1).ThenByDescending(x => x.Value.CommunityRating ?? 0)
+        // Suggested and well rated titles come up more often.
+        var ready = Draw(owned.Where(x => !skip.Contains(x.Key)), x => (1 + (scores.TryGetValue(x.Key, out var s) ? s.Score : 0) + ((x.Value.CommunityRating ?? 0) / 10)) * (seen.Contains(x.Key) ? 0.03 : 1))
             .Where(x => !Started(user, x.Value)).Take(RowLength)
             .Select(x => new Card(x.Value is Series ? "series" : "movie", x.Value.GetProviderId(MetadataProvider.Tmdb)!, x.Value.Name, x.Value.ProductionYear, null, null, Math.Round(x.Value.CommunityRating ?? 0, 1), x.Value.Id.ToString("N"))).ToList();
         if (ready.Count > 0) rows.Insert(Math.Min(1, rows.Count), new Row("library", "In your library, not watched yet", ready));
 
+        _lastSeen[user.Id] = rows.SelectMany(r => r.Items.Take(8)).Select(c => Key(c.Kind, c.TmdbId)).ToHashSet();
         return (rows, trending is null || (found.Count > 0 && found.All(f => f is null)));
     }
 
@@ -88,7 +100,7 @@ public class Recommender(ILibraryManager library, IUserDataManager userData, Hid
         ? library.GetItemList(new InternalItemsQuery(user) { AncestorIds = [item.Id], IncludeItemTypes = [BaseItemKind.Episode], IsPlayed = true, Recursive = true, Limit = 1 }).Count > 0
         : userData.GetUserData(user, item) is { } d && (d.Played || d.PlaybackPositionTicks > 0);
 
-    /// <summary>What to base suggestions on: favourites and recent viewing first, then a daily pick from the library.</summary>
+    /// <summary>What to base suggestions on: favourites and recent viewing first, then a random pick from the library.</summary>
     private List<Seed> Seeds(User user, Dictionary<string, BaseItem> owned)
     {
         var weights = new Dictionary<string, (double Weight, bool Watched)>();
@@ -112,11 +124,10 @@ public class Recommender(ILibraryManager library, IUserDataManager userData, Hid
             }
         }
 
-        var picked = weights.OrderByDescending(x => x.Value.Weight).Take(12).Select(x => New(x.Key, x.Value.Weight, x.Value.Watched)).ToList();
+        var picked = Draw(weights, x => x.Value.Weight).Take(12).Select(x => New(x.Key, x.Value.Weight, x.Value.Watched)).ToList();
 
-        // New here, or little watched so far: fill up from the library, a different handful each day.
-        var random = new Random(HashCode.Combine(DateTime.UtcNow.DayOfYear, user.Id.GetHashCode()));
-        foreach (var key in owned.Keys.Order(StringComparer.Ordinal).OrderBy(_ => random.Next()).ToList())
+        // New here, or little watched so far: fill up from the library, a different handful each time.
+        foreach (var key in Draw(owned.Keys, _ => 1))
         {
             if (picked.Count >= 12) break;
             // One film of a series is enough, or eight Harry Potters would outvote everything else.
