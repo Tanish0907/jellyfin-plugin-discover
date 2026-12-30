@@ -81,8 +81,10 @@ export default function (page) {
         })));
     }
 
+    const top = () => { window.scrollTo(0, 0); if (page.parentElement) page.parentElement.scrollTop = 0; };
+
     async function detail(x) {
-        stop(); const t = turn; window.scrollTo(0, 0);
+        stop(); const t = turn; top();
         const info = h('div'), cast = h('div'), rel = h('section', { 'aria-label': 'Releases' });
         const fill = d => {
             const facts = [x.Year, d.Certificate, d.Minutes && (d.Minutes >= 60 ? Math.floor(d.Minutes / 60) + ' h ' + d.Minutes % 60 + ' min' : d.Minutes + ' min'), d.Rating && '★ ' + d.Rating.toFixed(1), (d.Genres || []).join(', ')].filter(Boolean);
@@ -95,7 +97,7 @@ export default function (page) {
             ].filter(Boolean));
             if (d.Cast && d.Cast.length) cast.replaceChildren(h('div', { class: 'dsc-cast', tabindex: '0', 'aria-label': 'Cast' }, d.Cast.map(p => h('div', null, p.Photo ? h('img', { class: 'ph', src: p.Photo, alt: '', loading: 'lazy' }) : h('span', { class: 'ph' }), h('strong', null, p.Name), p.Role && h('div', { class: 'dsc-sub' }, p.Role)))));
         };
-        const toList = () => lastTitles && !(lastTitles.length === 1 && lastTitles[0].Direct) ? grid() : home();
+        const toList = () => x.Back ? x.Back() : lastTitles && !(lastTitles.length === 1 && lastTitles[0].Direct) ? grid() : home();
         if (!isVideo(x.Kind)) {
             info.replaceChildren(...[h('h1', null, x.Name), h('div', { class: 'dsc-facts' }, [x.Artist && (x.Kind === 'music' ? x.Artist : 'by ' + x.Artist), x.Year].filter(Boolean).map(f => h('span', null, String(f)))),
                 x.Overview && h('p', { class: 'dsc-over' }, x.Overview), x.LibraryId && h('a', { class: 'dsc-btn', href: '#/details?id=' + x.LibraryId }, icon('library_music'), 'Open in library')].filter(Boolean));
@@ -103,7 +105,7 @@ export default function (page) {
             return releases(x, rel, t);
         }
         fill({});
-        show(h('button', { class: 'dsc-btn bare', type: 'button', onclick: toList }, icon('arrow_back'), 'Back to results'),
+        show(h('button', { class: 'dsc-btn bare', type: 'button', onclick: toList }, icon('arrow_back'), x.Back ? 'Back' : 'Back to results'),
             h('div', { class: 'dsc-hero' }, poster(x.Poster, x.Name), info), cast, rel);
         releases(x, rel, t);
         try { const d = await call('GET', 'Details', null, { tmdbId: x.TmdbId, kind: x.Kind }); if (t === turn) { fill(d); backdrop(d.Backdrop); } } catch (_) { /* basic details are already shown */ }
@@ -175,7 +177,7 @@ export default function (page) {
 
     // Waits until enough has arrived, then hands over to Jellyfin's own player.
     function watch(d, goBack) {
-        stop(); const t = turn; window.scrollTo(0, 0);
+        stop(); const t = turn; top();
         let file = null, begun = false, tries = 0;
         const bar = h('i'), text = h('p', { class: 'dsc-over', role: 'status' }, 'Adding to qBittorrent…'), sub = h('p', { class: 'dsc-sub' }), note = h('div'), pick = h('div', { class: 'dsc-bar' }), act = h('div', { class: 'dsc-bar' });
         const info = h('div', { class: 'dsc-watch' }, h('h1', null, d.Title), text, pick, h('div', { class: 'dsc-prog' }, bar), sub, note, act);
@@ -276,6 +278,14 @@ export default function (page) {
     $('dscForm').addEventListener('submit', e => { e.preventDefault(); search(); });
     page.querySelectorAll('[data-kind]').forEach(b => b.addEventListener('click', () => { setKind(b.dataset.kind); if ($('dscQuery').value.trim()) search(); }));
     $('dscDownloads').addEventListener('click', downloads);
+    // Other plugins can show this page themselves and open a title in it. The For You plugin does, on the home page.
+    page.addEventListener('discover-open', e => {
+        e.preventDefault();
+        const x = e.detail;
+        if (isVideo(x.Kind)) setKind(x.Kind);
+        detail({ ...x, Back: () => page.dispatchEvent(new CustomEvent('discover-close')) });
+        const b = view.querySelector('button'); if (b) b.focus({ preventScroll: true });
+    });
     page.addEventListener('viewshow', () => { if (!view.childNodes.length) home(); badge(); clearInterval(dlTimer); dlTimer = setInterval(badge, 20000); $('dscQuery').focus(); });
     page.addEventListener('viewhide', () => { clearInterval(dlTimer); stop(); view.replaceChildren(); });
 }

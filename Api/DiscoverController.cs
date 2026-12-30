@@ -120,6 +120,13 @@ public class DiscoverController(IProviderManager providers, SearchJobs jobs, Jac
     [HttpGet("Details")]
     public async Task<ActionResult> Details([FromQuery, Required] string tmdbId, [FromQuery] string kind = "movie", CancellationToken ct = default)
     {
+        // Jellyfin's own lookup, further down, hangs for over a minute on networks that block its TMDb address.
+        try { return Ok(await tmdbDirect.Details(Kinds.Of(kind), tmdbId, TmdbApiKey(), ct).ConfigureAwait(false)); }
+        catch (Exception e) when (e is HttpRequestException or DiscoverException or System.Text.Json.JsonException || (e is TaskCanceledException && !ct.IsCancellationRequested))
+        {
+            log.LogInformation("Details for TMDb {Id} could not be read directly, trying Jellyfin's own lookup", tmdbId);
+        }
+
         BaseItem probe = kind == "series" ? new Series { Name = "-" } : new Movie { Name = "-" };
         probe.SetProviderId(TmdbKey, tmdbId);
         BaseItem? full = null;
@@ -210,7 +217,7 @@ public class DiscoverController(IProviderManager providers, SearchJobs jobs, Jac
                 var q = torrents.FirstOrDefault(x => x.Tags.Contains(t.Tag));
                 if (t.Engine == TorrentEngine.Builtin && engine.Status(t.Tag) is { } e)
                     q = new Torrent { State = e.State, Progress = e.Progress, Size = e.Size, Speed = e.Speed, Eta = e.Eta, Seeds = e.Seeds };
-                return new { Builtin = t.Engine == TorrentEngine.Builtin, t.Tag, t.Kind, t.Title, t.Artist, t.Year, t.Season, t.Poster, t.Release, t.Added, t.Status, t.Message, t.Compress, t.CompressPercent, t.SavedBytes, State = q?.State, Progress = q?.Progress, Size = q?.Size, Speed = q?.Speed, Eta = q?.Eta, Seeds = q?.Seeds };
+                return new { Builtin = t.Engine == TorrentEngine.Builtin, t.Tag, t.Kind, t.TmdbId, t.Title, t.Artist, t.Year, t.Season, t.Poster, t.Release, t.Added, t.Status, t.Message, t.Compress, t.CompressPercent, t.SavedBytes, State = q?.State, Progress = q?.Progress, Size = q?.Size, Speed = q?.Speed, Eta = q?.Eta, Seeds = q?.Seeds };
             }).ToList());
         }
         catch (DiscoverException e) { return Problem(e); }

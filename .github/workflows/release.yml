@@ -1,8 +1,9 @@
-# Push a tag such as v1.0.1 to build the plugin, publish it and add it to the Jellyfin catalog file.
+# Push a tag to build a plugin, publish it and add it to the Jellyfin catalog file:
+# v1.2.3 releases Discover, foryou-v1.2.3 releases For You.
 name: Release
 on:
   push:
-    tags: ["v*.*.*"]
+    tags: ["v*.*.*", "foryou-v*.*.*"]
 permissions:
   contents: write
 concurrency: release
@@ -17,15 +18,23 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Choose the plugin
+        run: |
+          case "$TAG" in
+            foryou-v*) echo "PLUGIN=foryou"; echo "TITLE=For You"; echo "FOLDER=ForYou"; echo "LATEST=--latest=false" ;;
+            *) echo "PLUGIN=discover"; echo "TITLE=Discover"; echo "FOLDER=."; echo "LATEST=--latest" ;;
+          esac >> "$GITHUB_ENV"
+          echo "VERSION=${TAG##*v}" >> "$GITHUB_ENV"
       - name: Build
-        run: dotnet build -c Release -o dist --nologo "-p:Version=${TAG#v}.0"
+        working-directory: ${{ env.FOLDER }}
+        run: dotnet build -c Release -o dist --nologo "-p:Version=$VERSION.0"
       - name: Package
         run: |
           git fetch origin main
           git show origin/main:manifest.json > manifest.json
-          python3 package.py "${TAG#v}" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG" "$(git log -1 --format=%s)"
+          python3 package.py "$VERSION" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG" "$(git log -1 --format=%s)" "$PLUGIN"
       - name: Publish
-        run: gh release create "$TAG" "dist/discover_${TAG#v}.zip" --title "Discover ${TAG#v}" --generate-notes
+        run: gh release create "$TAG" "$FOLDER/dist/${PLUGIN}_$VERSION.zip" --title "$TITLE $VERSION" --generate-notes "$LATEST"
       - name: Update catalog
         run: |
           cp manifest.json "$RUNNER_TEMP/manifest.json"
@@ -34,5 +43,5 @@ jobs:
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git add manifest.json
-          git commit -m "List Discover ${TAG#v} in the catalog"
+          git commit -m "List $TITLE $VERSION in the catalog"
           git push origin main

@@ -76,6 +76,21 @@ services:
 With this layout, set the unfinished downloads folder to `/incomplete` in both fields, and turn on
 **Keep incomplete torrents in** `/incomplete` in qBittorrent's settings.
 
+## Recommendations on the home page
+
+**For You** is a second plugin in the same catalog. Install it next to Discover and restart Jellyfin.
+
+- **Rows on the home page:** *Recommended for you*, *Because you watched …*, *In your library, not watched yet* and *Trending this week*.
+- **Based on you:** favorites and recent viewing count most. Until there is enough of that, it uses what is in your library.
+- **Discover without the dashboard:** click a title, or the search box above the rows, and Discover opens on top of the home page.
+- **Not interested:** the × on a poster hides that title for you.
+- **Who sees what:** suggestions to download are for administrators, like Discover itself. Everyone else gets the row from the library.
+
+It shows in browsers and in apps that use Jellyfin's web page. Apps with their own home screen, such as Android TV, don't show it.
+To find suggestions, the TMDb ids of some of your titles are sent to [TMDb](https://www.themoviedb.org), without anything about who you are.
+
+Jellyfin has no official way to add home page rows, so the plugin adds a small script to the page as it is sent. No Jellyfin files are changed.
+
 ## Streaming
 
 Click **Stream** on a release, or **Watch** on something that is already downloading in qBittorrent.
