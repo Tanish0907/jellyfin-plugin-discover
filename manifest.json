@@ -40,5 +40,23 @@
         "timestamp": "2026-12-27T17:33:18Z"
       }
     ]
+  },
+  {
+    "guid": "8f2f6a0e-3d5b-4c53-9a43-6e1f0b7c2d94",
+    "name": "For You",
+    "description": "Recommendations on Jellyfin's home page, based on what you watch, like and own. Pick one and get it with the Discover plugin, without leaving the page.",
+    "overview": "Recommendations on the home page",
+    "owner": "Tanish0907",
+    "category": "General",
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "Recommendations on the home page",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Tanish0907/jellyfin-plugin-discover/releases/download/foryou-v1.0.0/foryou_1.0.0.zip",
+        "checksum": "9a0977f2b21f6d9806fd0d8f890b8810",
+        "timestamp": "2026-12-30T19:20:58Z"
+      }
+    ]
   }
 ]
