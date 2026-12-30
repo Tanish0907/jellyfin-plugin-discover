@@ -50,6 +50,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.2.0.0",
+        "changelog": "Featured banner, Discover in the top bar and faster loading",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Tanish0907/jellyfin-plugin-discover/releases/download/foryou-v1.2.0/foryou_1.2.0.zip",
+        "checksum": "45386505508d555e6aa1322e83b22f03",
+        "timestamp": "2026-12-30T20:54:15Z"
+      },
+      {
         "version": "1.1.0.0",
         "changelog": "New recommendations on every page refresh",
         "targetAbi": "12.4.0.0",
