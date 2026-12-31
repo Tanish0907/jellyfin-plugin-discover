@@ -74,5 +74,23 @@
         "timestamp": "2026-12-30T19:20:58Z"
       }
     ]
+  },
+  {
+    "guid": "c1a7e5d2-4b86-4f39-8e0d-5a9b3c72f614",
+    "owner": "Tanish0907",
+    "name": "Captions",
+    "description": "Finds captions for movies and shows on the internet, from the title's page or while watching. No account needed.",
+    "overview": "Captions for movies and shows",
+    "category": "Subtitles",
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "Captions: find captions for movies and shows, from the title page or while watching",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Tanish0907/jellyfin-plugin-discover/releases/download/captions-v1.0.0/captions_1.0.0.zip",
+        "checksum": "937911623eb8b2a40187a517b3a6c143",
+        "timestamp": "2026-12-31T08:16:03Z"
+      }
+    ]
   }
 ]
