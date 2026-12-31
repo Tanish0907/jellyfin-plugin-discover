@@ -16,8 +16,8 @@
     <PackageReference Include="Jellyfin.Model" Version="12.4.0"><ExcludeAssets>runtime</ExcludeAssets></PackageReference>
   </ItemGroup>
   <ItemGroup>
-    <!-- The For You plugin has its own project in ForYou/. -->
-    <Compile Remove="ForYou\**" />
+    <!-- The other plugins have their own projects in ForYou/ and Captions/. -->
+    <Compile Remove="ForYou\**;Captions\**" />
     <EmbeddedResource Include="Web\*.html" />
     <EmbeddedResource Include="Web\*.js" />
   </ItemGroup>

@@ -93,6 +93,20 @@ To find suggestions, the TMDb ids of some of your titles are sent to [TMDb](http
 
 Jellyfin has no official way to add home page rows, so the plugin adds a small script to the page as it is sent. No Jellyfin files are changed.
 
+## Captions
+
+**Captions** is a third plugin in the same catalog. It finds captions for the movies and shows in your library. Install it and restart Jellyfin. There is nothing to set up and no account to make.
+
+- **On a title's page**, the CC button lists what was found in your language, best match first. "Made for your file" means the timing fits your exact video.
+- **While watching**, the "Find captions" button adds captions and carries on from the same moment.
+- **On a show or season page**, the CC button gets captions for every episode that has none in that language.
+
+It also works as a source in Jellyfin's own "Edit subtitles" window. To get captions automatically, choose languages under "Subtitle Downloads" in a library's settings, and Jellyfin's "Download missing subtitles" task does the rest.
+
+Captions are saved the way your library is set up, next to the video or in Jellyfin's own folder. The button is shown to administrators and to users who may manage subtitles. It is for titles in your library, not for videos streamed with Discover.
+
+The captions come from OpenSubtitles through the free service made for Stremio. To search, the plugin sends that service the title's IMDb number and a fingerprint of the video file; a title without an IMDb number is first looked up by name.
+
 ## The Classic Red skin
 
 [`skin/classic-red.css`](skin/classic-red.css) gives Jellyfin a dark, streaming-service look: full-screen artwork on movie and
