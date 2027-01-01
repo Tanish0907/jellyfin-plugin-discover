@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.4.1.0",
+        "changelog": "Streams no longer get stuck on \"Almost ready\" while the video is checked",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Tanish0907/jellyfin-plugin-discover/releases/download/v1.4.1/discover_1.4.1.zip",
+        "checksum": "07922c02ada7a156c5c24822b869e2c5",
+        "timestamp": "2027-01-01T15:57:46Z"
+      },
+      {
         "version": "1.4.0.0",
         "changelog": "Recommendations on the home page",
         "targetAbi": "12.4.0.0",
