@@ -6,6 +6,8 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
@@ -117,6 +119,13 @@ class PlayerScreen(a: MainActivity, private var id: String, private val fromStar
             }
             override fun onIsPlayingChanged(on: Boolean) { screen.keepScreenOn = on || player.playWhenReady; pause.text = if (player.playWhenReady) "❚❚  Pause" else "▶  Play"; if (started) report("/Progress") }
             override fun onTracksChanged(t: Tracks) { choose(t) }
+            // Web captions say where on the screen they go. Those at the bottom have to follow lift() instead, or they'd cover the buttons.
+            override fun onCues(g: CueGroup) {
+                screen.subtitleView?.setCues(g.cues.map { c ->
+                    val low = c.bitmap == null && c.line != Cue.DIMEN_UNSET && (if (c.lineType == Cue.LINE_TYPE_NUMBER) c.line < 0 else c.line >= .5f)
+                    if (low) c.buildUpon().setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET).setLineAnchor(Cue.TYPE_UNSET).build() else c
+                })
+            }
             override fun onPlayerError(e: PlaybackException) {
                 android.util.Log.w("ClassicRed", "Playback problem, method $method", e)
                 val at = player.currentPosition

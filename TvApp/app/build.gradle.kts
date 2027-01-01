@@ -8,14 +8,15 @@ val signing = System.getenv("TV_SIGNING")?.let { f -> Properties().apply { file(
 android {
     namespace = "com.classicred.tv"
     compileSdk = 36
-    defaultConfig { applicationId = "com.classicred.tv"; minSdk = 23; targetSdk = 35; versionCode = 1; versionName = "1.0.0" }
+    defaultConfig { applicationId = "com.classicred.tv"; minSdk = 23; targetSdk = 35; versionCode = 2; versionName = "1.0.1" }
     signingConfigs {
         if (signing != null) create("own") {
             storeFile = file(signing.getProperty("store")); storePassword = signing.getProperty("password")
             keyAlias = signing.getProperty("alias"); keyPassword = signing.getProperty("password")
         }
     }
-    buildTypes { release {
+    // Test builds install beside the real app.
+    buildTypes { debug { applicationIdSuffix = ".test" }; release {
         isMinifyEnabled = true; isShrinkResources = true
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         signingConfig = signingConfigs.findByName("own") ?: signingConfigs.getByName("debug")
