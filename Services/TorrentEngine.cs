@@ -36,6 +36,7 @@ public sealed class TorrentEngine(DownloadStore store, QbitClient qbit, IServerA
     private const long StartBuffer = 6L << 20;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _turns = new();
     private readonly ConcurrentDictionary<string, TorrentManager> _managers = new();
     private readonly ConcurrentDictionary<string, EngineFile> _files = new();
     private readonly ConcurrentDictionary<string, (int Readers, DateTime Last)> _use = new();
@@ -213,9 +214,18 @@ public sealed class TorrentEngine(DownloadStore store, QbitClient qbit, IServerA
     {
         var m = Manager(f.Tag) ?? throw new IOException("The stream was stopped.");
         _use.AddOrUpdate(f.Tag, (1, DateTime.UtcNow), (_, u) => (u.Readers + 1, DateTime.UtcNow));
+        SemaphoreSlim? turn = null;
         try
         {
             var buffer = new byte[1 << 20];
+            // The engine allows one open stream per torrent. Players and converters open the next before the last is quite closed, so wait for it.
+            if (!f.File.BitField.AllTrue)
+            {
+                var mine = _turns.GetOrAdd(f.Tag, _ => new SemaphoreSlim(1, 1));
+                if (!await mine.WaitAsync(TimeSpan.FromSeconds(30), ct).ConfigureAwait(false)) throw new IOException("This stream is already being read.");
+                turn = mine;
+            }
+
             // Finished files are read straight from the drive; that never competes with a live stream.
             await using var source = f.File.BitField.AllTrue && File.Exists(f.File.FullPath)
                 ? new FileStream(f.File.FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, true)
@@ -230,7 +240,11 @@ public sealed class TorrentEngine(DownloadStore store, QbitClient qbit, IServerA
                 _use.AddOrUpdate(f.Tag, (1, DateTime.UtcNow), (_, u) => (u.Readers, DateTime.UtcNow));
             }
         }
-        finally { _use.AddOrUpdate(f.Tag, (0, DateTime.UtcNow), (_, u) => (Math.Max(0, u.Readers - 1), DateTime.UtcNow)); }
+        finally
+        {
+            turn?.Release();
+            _use.AddOrUpdate(f.Tag, (0, DateTime.UtcNow), (_, u) => (Math.Max(0, u.Readers - 1), DateTime.UtcNow));
+        }
     }
 
     /// <summary>What the Downloads list shows, in qBittorrent's words so the page treats both alike.</summary>

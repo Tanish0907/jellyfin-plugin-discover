@@ -79,6 +79,8 @@ public class StreamController(Streamer streamer, TorrentEngine engine, DownloadS
         try
         {
             await Response.StartAsync(ct).ConfigureAwait(false);
+            // ffmpeg closes its previous connection only once this one has answered, and the engine can't serve this one before that.
+            await Response.Body.FlushAsync(ct).ConfigureAwait(false);
             if (f is not null) await streamer.Copy(f, from, to - from + 1, Response.Body, ct).ConfigureAwait(false);
             else await engine.Copy(e!, from, to - from + 1, Response.Body, ct).ConfigureAwait(false);
         }
