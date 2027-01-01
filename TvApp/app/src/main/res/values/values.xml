@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Classic Red TV</string>
+    <string name="home_service">Classic Red TV home button</string>
+    <string name="home_service_about">Shows Classic Red TV instead of the TV\'s own home screen. It can\'t read your screen or what you type.</string>
+    <color name="bg">#111113</color>
+    <color name="red">#E50914</color>
+    <style name="Theme.Red" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorAccent">@color/red</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:defaultFocusHighlightEnabled" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="26">false</item>
+    </style>
+</resources>

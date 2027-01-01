@@ -143,6 +143,18 @@ downloads the video in order and it plays once the start has arrived. Jumping ah
 
 Some private trackers don't allow downloading in order or streaming clients, so check their rules first.
 
+## TV app and launcher
+`TvApp/` is an Android TV and Google TV app, for TVs with Android 6 or later. TV apps can't show the plugins' web pages, so this one has its own screens for them:
+For You on the home screen, Discover search and streaming, and a **Find captions** button. It also plays your library and lists the TV's other apps.
+
+- **Install:** download [ClassicRedTV-1.0.0.apk](https://github.com/Tanish0907/jellyfin-plugin-discover/releases/download/tv-v1.0.0/ClassicRedTV-1.0.0.apk) on the TV and allow installs from unknown sources.
+- **Sign in:** pick your server, then approve the code with Quick Connect on your phone, or type a password.
+- **Use it as the home screen:** Settings > **Use as home screen**. Most TVs keep the Home button for their own screen until you turn on "Classic Red TV home button" under Accessibility.
+  Android shows its standard warning about reading text there. The service can't read the screen or what you type: it is only told when the TV's own home screen opens.
+- **Not included:** photos, music, books and live TV.
+
+To build it: `cd TvApp && gradle assembleRelease` with JDK 17 and Android SDK 36. Set `TV_SIGNING` to a properties file with `store`, `password` and `alias` to sign it with your own key.
+
 ## GPU compression
 
 When on, each finished film or episode that isn't already HEVC or AV1 (and every remux) is re-encoded with ffmpeg on

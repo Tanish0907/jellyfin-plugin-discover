@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Can't read the screen or keys. It is only told that a window opened, and HomeService narrows that to the TV's own home screen. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android" android:description="@string/home_service_about" android:summary="@string/home_service_about"
+    android:accessibilityEventTypes="typeWindowStateChanged" android:accessibilityFeedbackType="feedbackGeneric" android:canRetrieveWindowContent="false" android:notificationTimeout="0" android:settingsActivity="com.classicred.tv.MainActivity" />
