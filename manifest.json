@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.5.0.0",
+        "changelog": "Books: only real book files are listed and downloaded, with format filters",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Tanish0907/jellyfin-plugin-discover/releases/download/v1.5.0/discover_1.5.0.zip",
+        "checksum": "b90f9a0c579e7d5c7ddc309f1ef38f50",
+        "timestamp": "2027-01-02T12:13:15Z"
+      },
+      {
         "version": "1.4.1.0",
         "changelog": "Streams no longer get stuck on \"Almost ready\" while the video is checked",
         "targetAbi": "12.4.0.0",
