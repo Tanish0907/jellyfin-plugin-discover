@@ -100,5 +100,23 @@
         "timestamp": "2026-12-31T08:16:03Z"
       }
     ]
+  },
+  {
+    "guid": "e4d2b7c9-51a8-4f06-9c3e-2b7a6d80f315",
+    "owner": "Tanish0907",
+    "name": "Books",
+    "description": "A better reader for EPUB books, comics and PDFs, with bookmarks, highlights and search. Adds shelves and recommendations to the Books page, which can be downloaded with the Discover plugin.",
+    "overview": "A better book reader, and book recommendations",
+    "category": "Books",
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "New book reader for EPUB, comics and PDF, with shelves and recommendations on the Books page",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Tanish0907/jellyfin-plugin-discover/releases/download/books-v1.0.0/books_1.0.0.zip",
+        "checksum": "9b318d99c1c4aec4421dca089c733bdd",
+        "timestamp": "2027-01-02T12:12:52Z"
+      }
+    ]
   }
 ]
