@@ -1,9 +1,9 @@
 # Push a tag to build a plugin, publish it and add it to the Jellyfin catalog file:
-# v1.2.3 releases Discover, foryou-v1.2.3 releases For You, captions-v1.2.3 releases Captions.
+# v1.2.3 releases Discover, foryou-v1.2.3 releases For You, captions-v1.2.3 releases Captions, books-v1.2.3 releases Books.
 name: Release
 on:
   push:
-    tags: ["v*.*.*", "foryou-v*.*.*", "captions-v*.*.*"]
+    tags: ["v*.*.*", "foryou-v*.*.*", "captions-v*.*.*", "books-v*.*.*"]
 permissions:
   contents: write
 concurrency: release
@@ -23,6 +23,7 @@ jobs:
           case "$TAG" in
             foryou-v*) echo "PLUGIN=foryou"; echo "TITLE=For You"; echo "FOLDER=ForYou"; echo "LATEST=--latest=false" ;;
             captions-v*) echo "PLUGIN=captions"; echo "TITLE=Captions"; echo "FOLDER=Captions"; echo "LATEST=--latest=false" ;;
+            books-v*) echo "PLUGIN=books"; echo "TITLE=Books"; echo "FOLDER=Books"; echo "LATEST=--latest=false" ;;
             *) echo "PLUGIN=discover"; echo "TITLE=Discover"; echo "FOLDER=."; echo "LATEST=--latest" ;;
           esac >> "$GITHUB_ENV"
           echo "VERSION=${TAG##*v}" >> "$GITHUB_ENV"

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Jellyfin.Plugin.Books</RootNamespace>
+    <AssemblyName>Jellyfin.Plugin.Books</AssemblyName>
+    <Version>1.0.0.0</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Jellyfin.Controller" Version="12.4.0"><ExcludeAssets>runtime</ExcludeAssets></PackageReference>
+    <!-- Jellyfin ships this library; it opens CBR and CB7 comics. -->
+    <PackageReference Include="SharpCompress" Version="0.50.4"><ExcludeAssets>runtime</ExcludeAssets></PackageReference>
+    <PackageReference Include="Jellyfin.Model" Version="12.4.0"><ExcludeAssets>runtime</ExcludeAssets></PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Web\*.js" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

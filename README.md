@@ -10,7 +10,7 @@ You need Jellyfin 12.4, [Jackett](https://github.com/Jackett/Jackett) and qBitto
 
 - **Movies and shows:** search TMDb, see artwork, details and cast, then pick a release. Season packs and single episodes both work.
 - **Music:** albums are found on MusicBrainz, or type `Artist - Album` to search releases directly. FLAC, MP3 and so on are tagged.
-- **Books:** type a title, or `Author - Title`. Ebooks (EPUB, PDF, MOBI, AZW3, comics) and audiobooks are supported.
+- **Books:** type a title, or `Author - Title`. Only real book files are listed (EPUB, PDF, MOBI, AZW3, FB2, DjVu and comics). Audiobooks and other files are left out, and anything that isn't a book inside a download is skipped.
 - **Streaming:** watch films and episodes while they download, with fast start and seeking (see [Streaming](#streaming)).
 - **GPU compression (optional):** re-encodes finished H.264 and remux videos to HEVC on the graphics card, usually 40–60% smaller.
 - **Faster downloads:** keep unfinished downloads on an SSD, and qBittorrent moves them to your library drive when they finish.
@@ -106,6 +106,23 @@ It also works as a source in Jellyfin's own "Edit subtitles" window. To get capt
 Captions are saved the way your library is set up, next to the video or in Jellyfin's own folder. The button is shown to administrators and to users who may manage subtitles. It is for titles in your library, not for videos streamed with Discover.
 
 The captions come from OpenSubtitles through the free service made for Stremio. To search, the plugin sends that service the title's IMDb number and a fingerprint of the video file; a title without an IMDb number is first looked up by name.
+
+## Books
+
+**Books** is a fourth plugin in the same catalog. It replaces Jellyfin's book reader and adds shelves to the Books page. Install it and restart Jellyfin.
+
+**The reader** opens EPUB books, comics (CBZ, CBR, CB7) and PDFs. MOBI and AZW3 can't be read in a browser, so those are offered as a download.
+
+- **All of them:** your place is kept per person and shared between devices, with bookmarks, four colour themes, full screen, and the next book in the series at the end.
+- **EPUB:** pages or scrolling, one or two pages side by side, text size, font, spacing and margins. Search inside the book, highlight text and add notes, and see how much time is left.
+- **Comics:** one page, two pages or one long strip, zoom, and right-to-left reading, which is set by itself for manga.
+- **PDF:** contents, search and dark pages.
+
+Keys: arrows or Space turn pages, `B` bookmarks, `T` opens the contents, `/` searches, `+` and `-` change the size, `F` is full screen, `Esc` closes.
+
+**The Books page** starts with what you are reading and the next book in each series, followed by recommendations based on your library and your reading. They change on every visit, and the cross on a cover hides a title for good. Administrators who also have Discover 1.5 or later can click a title to download it.
+
+To find recommendations, your Jellyfin server sends titles and authors from your library to [Open Library](https://openlibrary.org), and the names of comic series to [AniList](https://anilist.co). Covers are loaded from those sites by your browser.
 
 ## The Classic Red skin
 

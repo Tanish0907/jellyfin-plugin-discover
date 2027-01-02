@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Zip a built plugin and list it in manifest.json, the file Jellyfin's plugin catalog reads.
 
-Usage: package.py VERSION DOWNLOAD_BASE_URL [CHANGELOG] [discover|foryou|captions]
+Usage: package.py VERSION DOWNLOAD_BASE_URL [CHANGELOG] [discover|foryou|captions|books]
 """
 import datetime, hashlib, json, pathlib, re, sys, zipfile
 
@@ -25,6 +25,12 @@ PLUGINS = {
         "description": "Finds captions for movies and shows on the internet, from the title's page or while watching. No account needed.",
         "overview": "Captions for movies and shows",
         "category": "Subtitles",
+    }),
+    "books": ("Books", "Books", "e4d2b7c9-51a8-4f06-9c3e-2b7a6d80f315", {
+        "name": "Books",
+        "description": "A better reader for EPUB books, comics and PDFs, with bookmarks, highlights and search. Adds shelves and recommendations to the Books page, which can be downloaded with the Discover plugin.",
+        "overview": "A better book reader, and book recommendations",
+        "category": "Books",
     }),
 }
 if plugin not in PLUGINS:
