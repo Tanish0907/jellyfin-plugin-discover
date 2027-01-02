@@ -18,18 +18,18 @@ public sealed class JackettClient : IDisposable
 
     private (DateTime At, string Key, List<Indexer> List)? _indexers;
 
-    /// <summary>Torznab categories: films 2000, TV 5000, audio 3000 (audiobooks 3030), books 7000.</summary>
+    /// <summary>Torznab categories: films 2000, TV 5000, audio 3000 (audiobooks 3030), books 7000 (e-books 7020, comics 7030).</summary>
     public static bool Carries(string kind, int cat) => kind switch
     {
         Kinds.Series => cat / 1000 == 5,
         Kinds.Music => cat / 1000 == 3 && cat != 3030,
-        Kinds.Book => cat / 1000 == 7 || cat == 3030,
+        Kinds.Book => cat / 1000 == 7,
         _ => cat / 1000 == 2
     };
 
     private static string Categories(string kind) => kind switch
     {
-        Kinds.Series => "5000", Kinds.Music => "3000", Kinds.Book => "7000&Category%5B%5D=3030", _ => "2000"
+        Kinds.Series => "5000", Kinds.Music => "3000", Kinds.Book => "7000", _ => "2000"
     };
 
     private static string Base => Config.JackettUrl.TrimEnd('/');
@@ -98,6 +98,7 @@ public sealed class JackettClient : IDisposable
             };
             r.DedupKey = Str(x, "InfoHash")?.ToUpperInvariant() ?? $"{ReleaseParser.Normalize(title)}|{r.Size / 10_000_000}";
             ReleaseParser.Describe(r, q);
+            if (kind == Kinds.Book && !ReleaseParser.IsBook(r, cats)) continue;
             list.Add(r);
         }
 

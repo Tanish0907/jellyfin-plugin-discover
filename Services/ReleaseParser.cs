@@ -43,9 +43,14 @@ public static partial class ReleaseParser
 
     private static readonly (string Tag, Regex Rx)[] BookRules =
     [
-        ("EPUB", R(@"\bepub\b")), ("PDF", R(@"\bpdf\b")), ("MOBI", R(@"\bmobi\b")), ("AZW3", R(@"\bazw3?\b")), ("Comic", R(@"\b(cbz|cbr)\b")),
-        ("Audiobook", R(@"\b(audiobook|audio\W?book|m4b|unabridged|narrated)\b")), ("Collection", R(@"\b(collection|series|box\W?set|omnibus)\b"))
+        ("EPUB", R(@"\bepubs?\b")), ("PDF", R(@"\bpdfs?\b")), ("MOBI", R(@"\bmobi\b")), ("AZW3", R(@"\b(azw3?|kfx)\b")), ("Comic", R(@"\b(cbz|cbr|cb7)\b")), ("FB2", R(@"\bfb2\b")), ("DjVu", R(@"\bdjvu?\b")),
+        ("Collection", R(@"\b(collection|complete|saga|box\W?set|omnibus|(books?|volumes?|vols?\.?|tomes?)\s*0*1\s*(-|to|–)\s*\d+)\b|\bv?0{0,2}[01]\s*[-–~]\s*v?\d{2,4}\b|第0*1-\d+巻"))
     ];
+
+    private static readonly Regex AudioWords = R(@"\b(audio\W?books?|audio|m4b|m4a|mp3|aac|flac|ogg|opus|\d{2,3}\s?kbps|unabridged|abridged|narrated|narrator|read by|dramati[sz]ed|graphic\W?audio|podcast)\b");
+    private static readonly Regex NotBooks = R(@"\b(mkv|mp4|avi|x26[45]|h\W?26[45]|hevc|1080p|720p|2160p|blu-?ray|web-?(dl|rip)|hdtv|dvdrip|exe|apk|iso|repack|ost|soundtrack)\b");
+    private static readonly Regex ComicWords = R(@"\b(manga|comics?|manhwa|manhua|webtoon|1r0n|danke(-empire)?|digital|ch(apter)?\.?\s?\d+|v(ol(ume)?)?\.?\s?\d{1,3})\b");
+    private static readonly Regex Foreign = R(@"\b(spanish|espa[nñ]ol|castellano|french|fran[cç]ais|german|deutsch|italian[o]?|portuguese|russian|polish|dutch|turkish|catal[aà]n?|japanese|chinese|korean|raw|jp|jpn|ita|ger|fre|spa|rus)\b|[\u3040-\u30ff\u4e00-\u9fff\u0400-\u04ff]");
 
     private static readonly Regex Cam = R(@"\b(cam|camrip|hd-?cam|hdts|ts|telesync|hdtc|telecine|predvd|pre-?dvd|dvdscr|screener)\b");
     private static readonly Regex Year = new(@"(?<!\d)(19[2-9]\d|20[0-4]\d)(?!\d)", RegexOptions.Compiled);
@@ -108,8 +113,27 @@ public static partial class ReleaseParser
         r.IsMatch = Has(q.Title) && Has(q.Artist);
         var format = music
             ? (r.Tags.Contains("FLAC") ? 12 : 0) + (r.Tags.Contains("Hi-Res") ? 3 : 0) + (r.Tags.Contains("320 kbps") || r.Tags.Contains("V0") ? 6 : 0) - (r.Tags.Contains("Discography") ? 10 : 0)
-            : (r.Tags.Contains("EPUB") ? 12 : 0) + (r.Tags.Contains("PDF") ? 4 : 0) - (r.Tags.Contains("Collection") ? 8 : 0);
+            : (r.Tags.Contains("EPUB") ? 16 : 0) + (r.Tags.Contains("Comic") ? 10 : 0) + (r.Tags.Contains("PDF") ? 5 : 0);
+        if (!music && Foreign.IsMatch(StripTitle(r.Title, q.Title))) { r.Tags.Add("Other language"); format -= 25; }
         r.Score = (r.IsMatch ? 100 : 0) + Math.Min(Math.Log2(r.Seeders + 1), 9) * 5 + format - (r.Seeders == 0 ? 60 : 0);
+    }
+
+    /// <summary>
+    /// Keeps only real book files. Most releases don't name their format, and some audiobooks don't say they are one,
+    /// so the indexer's category and the size count too. What is inside is checked again once the download starts.
+    /// </summary>
+    public static bool IsBook(Release r, IReadOnlyCollection<int> categories)
+    {
+        string[] formats = ["EPUB", "PDF", "MOBI", "AZW3", "Comic", "FB2", "DjVu"];
+        if (r.Tags.Any(formats.Contains)) return true;
+        if (AudioWords.IsMatch(r.Title) || NotBooks.IsMatch(r.Title)) return false;
+        var books = categories.Where(c => c / 1000 == 7).ToList();
+        if (books.Count == 0) return false;
+        if (books.Contains(7030) || (!books.Contains(7020) && ComicWords.IsMatch(r.Title))) { r.Tags.Insert(0, "Comic"); r.Score += 10; return true; }
+        // A novel is a few megabytes. Hundreds of them mean sound or video.
+        if (r.Size > (r.Tags.Contains("Collection") ? 600_000_000 : 60_000_000)) return false;
+        r.Tags.Insert(0, "Ebook");
+        return true;
     }
 
     private static string StripTitle(string release, string title)

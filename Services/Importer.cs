@@ -91,7 +91,7 @@ public partial class Importer(QbitClient qbit, DownloadStore store, ILibraryMana
     private static readonly HashSet<string> Audio = new(StringComparer.OrdinalIgnoreCase) { ".flac", ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav", ".alac", ".ape", ".wv", ".dsf", ".dff", ".aiff", ".wma" };
     private static readonly HashSet<string> AudioExtras = new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".cue", ".log", ".lrc" };
     private static readonly HashSet<string> Ebook = new(StringComparer.OrdinalIgnoreCase) { ".epub", ".pdf", ".mobi", ".azw", ".azw3", ".cbz", ".cbr", ".cb7", ".fb2", ".djvu" };
-    private static readonly HashSet<string> Audiobook = new(StringComparer.OrdinalIgnoreCase) { ".m4b", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus" };
+    private readonly HashSet<string> _checked = [];
 
     [DllImport("libc", EntryPoint = "link", SetLastError = true)]
     private static extern int HardLink([MarshalAs(UnmanagedType.LPUTF8Str)] string from, [MarshalAs(UnmanagedType.LPUTF8Str)] string to);
@@ -136,6 +136,7 @@ public partial class Importer(QbitClient qbit, DownloadStore store, ILibraryMana
         foreach (var t in waiting)
         {
             var tor = torrents.FirstOrDefault(x => x.Tags.Contains(t.Tag));
+            if (tor is not null && t.Kind == Kinds.Book && !await BooksOnly(t, tor, ct).ConfigureAwait(false)) continue;
             if (tor is null || tor.Progress < 1 || tor.State is "moving" or "metaDL" or "forcedMetaDL" || tor.State.StartsWith("checking", StringComparison.Ordinal)) continue;
             string status = "imported", path = string.Empty;
             string? message = null;
@@ -158,6 +159,27 @@ public partial class Importer(QbitClient qbit, DownloadStore store, ILibraryMana
             if (status != "imported") continue;
             Announce(path);
         }
+    }
+
+    /// <summary>As soon as the file list is known, everything that isn't a book is skipped. A download without any book is stopped.</summary>
+    private async Task<bool> BooksOnly(Tracked t, Torrent tor, CancellationToken ct)
+    {
+        if (_checked.Contains(t.Tag) || tor.State is "metaDL" or "forcedMetaDL") return true;
+        var files = await qbit.Files(tor.Hash, ct).ConfigureAwait(false);
+        if (files.Count == 0) return true;
+        _checked.Add(t.Tag);
+        bool Keep(TorrentFile f) => Ebook.Contains(Path.GetExtension(f.Name)) || Path.GetExtension(f.Name).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".opf";
+        if (!files.Any(f => Ebook.Contains(Path.GetExtension(f.Name))))
+        {
+            await qbit.Act(tor.Hash, "pause", ct).ConfigureAwait(false);
+            store.Change(l => { if (l.FirstOrDefault(x => x.Tag == t.Tag) is { } s) { s.Status = "attention"; s.Message = "This download holds no book files, so it was stopped. Remove it and try another release."; } });
+            log.LogInformation("Stopped {Release}: it holds no book files", t.Release);
+            return false;
+        }
+
+        var skip = files.Where(f => f.Wanted && !Keep(f)).Select(f => f.Index).ToList();
+        if (skip.Count > 0) await qbit.Priority(tor.Hash, skip, 0, ct).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>A change notice only works inside a library that has been scanned before; otherwise ask for a scan.</summary>
@@ -229,12 +251,11 @@ public partial class Importer(QbitClient qbit, DownloadStore store, ILibraryMana
         return album;
     }
 
-    /// <summary>Books go to Author/Title/. Audiobooks are kept whole, chapter files and all.</summary>
+    /// <summary>Books go to Author/Title/. Only book files and their covers are added.</summary>
     private static string ImportBook(Tracked t, List<TorrentFile> wanted, Func<string, string> local, PluginConfiguration c)
     {
         var books = wanted.Where(f => Ebook.Contains(Path.GetExtension(f.Name))).ToList();
-        if (books.Count == 0) books = wanted.Where(f => Audiobook.Contains(Path.GetExtension(f.Name))).ToList();
-        if (books.Count == 0) throw new DiscoverException("No book or audiobook files were found in this download.");
+        if (books.Count == 0) throw new DiscoverException("No book files were found in this download.");
         var folder = string.IsNullOrWhiteSpace(t.Artist) ? Path.Combine(c.BooksPath, Clean(t.Title)) : Path.Combine(c.BooksPath, Clean(t.Artist), Clean(t.Title));
         var covers = wanted.Where(f => Path.GetExtension(f.Name).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png").ToList();
         LinkTree([.. books, .. covers], folder, local);

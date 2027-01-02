@@ -113,17 +113,18 @@ export default function (page) {
 
     function releases(x, box, t) {
         const series = x.Kind === 'series', video = isVideo(x.Kind);
-        const f = { res: '', sort: 'best', loose: false, season: series ? 1 : null, episode: null };
+        const book = x.Kind === 'book', f = { res: '', fmt: null, sort: 'best', loose: false, season: series ? 1 : null, episode: null };
         let job = null, state = null, run = 0; const added = {};
         const list = h('div'), bar = h('i'), status = h('span', { class: 'dsc-sub', role: 'status' });
         const chips = ['', '2160p', '1080p', '720p'].map(r => h('button', { type: 'button', class: 'dsc-chip', 'aria-pressed': String(!r), onclick: e => { f.res = r; chips.forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); draw(); } }, r === '2160p' ? '4K' : r || 'Any quality'));
+        const formats = [['Any format', null], ['EPUB', /^EPUB$/], ['PDF', /^PDF$/], ['Comic', /^Comic$/], ['Kindle', /^(MOBI|AZW3)$/]].map(([n, rx]) => h('button', { type: 'button', class: 'dsc-chip', 'aria-pressed': String(!rx), onclick: e => { f.fmt = rx; formats.forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); draw(); } }, n));
         const loose = h('button', { type: 'button', class: 'dsc-chip', 'aria-pressed': 'false', onclick: e => { f.loose = !f.loose; e.currentTarget.setAttribute('aria-pressed', String(f.loose)); draw(); } }, 'Show poor matches');
         const sort = h('select', { 'aria-label': 'Sort releases', onchange: e => { f.sort = e.target.value; draw(); } }, h('option', { value: 'best' }, 'Best first'), h('option', { value: 'seed' }, 'Most seeders'), h('option', { value: 'big' }, 'Largest'), h('option', { value: 'small' }, 'Smallest'));
         const range = (n, all, one) => [h('option', { value: '' }, all), ...Array.from({ length: n }, (_, i) => h('option', { value: i + 1 }, one + ' ' + (i + 1)))];
         const season = series && h('select', { 'aria-label': 'Season', onchange: e => { f.season = +e.target.value || null; if (!f.season) { f.episode = null; ep.value = ''; } ep.disabled = !f.season; start(); } }, range(30, 'All seasons', 'Season'));
         const ep = series && h('select', { 'aria-label': 'Episode', onchange: e => { f.episode = +e.target.value || null; start(); } }, range(40, 'Whole season', 'Episode'));
         if (season) season.value = '1';
-        box.append(h('div', { class: 'dsc-bar' }, h('h2', null, 'Releases'), season, ep, h('span', { class: 'sp' }), status), h('div', { class: 'dsc-prog' }, bar), h('div', { class: 'dsc-bar', style: 'margin-top:1em' }, video && chips, loose, h('span', { class: 'sp' }), sort), list);
+        box.append(h('div', { class: 'dsc-bar' }, h('h2', null, 'Releases'), season, ep, h('span', { class: 'sp' }), status), h('div', { class: 'dsc-prog' }, bar), h('div', { class: 'dsc-bar', style: 'margin-top:1em' }, video && chips, book && formats, loose, h('span', { class: 'sp' }), sort), list);
 
         async function start() {
             const mine = ++run; clearTimeout(timer); state = null; bar.style.width = '4%'; status.textContent = 'Asking Jackett…'; list.replaceChildren();
@@ -142,7 +143,7 @@ export default function (page) {
             bar.style.width = Math.max(4, 100 * state.Finished / state.Total) + '%';
             status.textContent = state.Done ? `${state.Total - state.Failed.length} of ${state.Total} indexers answered` : `Checked ${state.Finished} of ${state.Total} indexers…`;
             const by = { best: (a, b) => b.Score - a.Score, seed: (a, b) => b.Seeders - a.Seeders, big: (a, b) => b.Size - a.Size, small: (a, b) => a.Size - b.Size }[f.sort];
-            const hit = state.Results.filter(r => (f.loose || r.IsMatch) && (!f.res || r.Resolution === f.res)).sort(by);
+            const hit = state.Results.filter(r => (f.loose || r.IsMatch) && (!f.res || r.Resolution === f.res) && (!f.fmt || r.Tags.some(g => f.fmt.test(g)))).sort(by);
             const hidden = state.Results.filter(r => !r.IsMatch).length;
             loose.textContent = `Show poor matches${hidden ? ` (${hidden})` : ''}`;
             if (!hit.length) return list.replaceChildren(state.Done ? empty('search_off', 'No matching releases.', h('br'), series ? 'Try another season, or search for the whole season.' : video ? 'Try any quality, or show poor matches.' : 'Try show poor matches, or search with fewer words.') : h('div', { class: 'dsc-empty' }, 'Looking for releases…'));
@@ -167,7 +168,7 @@ export default function (page) {
             if (s) s.addEventListener('click', () => add(true));
             if (!video) b.classList.toggle('go', best);
             return h('div', { class: 'dsc-row' + (best ? ' best' : '') },
-                h('div', { class: 'res' }, video ? (r.Resolution === '2160p' ? '4K' : r.Resolution || '–') : (r.Tags.find(g => /^(FLAC|ALAC|MP3|AAC|Opus|EPUB|PDF|MOBI|AZW3|Comic|Audiobook)$/.test(g)) || '–')),
+                h('div', { class: 'res' }, video ? (r.Resolution === '2160p' ? '4K' : r.Resolution || '–') : (r.Tags.find(g => /^(FLAC|ALAC|MP3|AAC|Opus|EPUB|PDF|MOBI|AZW3|Comic|FB2|DjVu|Ebook)$/.test(g)) || '–')),
                 h('div', { class: 't' }, best && h('span', { class: 'dsc-best' }, 'Best pick'), r.Title, h('div', { class: 'dsc-sub' }, r.IsCam && h('span', { class: 'cam' }, 'Cinema recording · '), [r.Tags.join(' · '), r.Trackers.slice(0, 3).join(', ') + (r.Trackers.length > 3 ? ` +${r.Trackers.length - 3}` : ''), age(r.Published)].filter(Boolean).join(' · ')), err),
                 h('div', { class: 'num s' }, size(r.Size)),
                 h('div', { class: 'num p' + (r.Seeders < 5 ? ' lo' : ''), title: 'Seeders' }, r.Seeders + (r.Seeders === 1 ? ' seeder' : ' seeders')), h('div', { class: 'acts' }, s, b));
